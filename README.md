@@ -1,16 +1,18 @@
-# Commandore
+# Commandore Alpha
 
 Your coding-agent fleet, within reach. Native iPhone/iPad app and interactive Home Screen widgets, with a classic Mac-inspired appearance.
 
 <img src="docs/images/commandore-mark-source.png" alt="Commandore: a retro keyboard computer beneath rainbow lines" width="180">
 
-Commandore shows Claude Code, Codex, Antigravity and OpenCode sessions collected by [Commandore Core](https://github.com/anandman/commandore-core). Antigravity and OpenCode remain Untested. Review Done, manage manual Blocked status and Work/Monitor roles, and open supported sessions in their official applications.
+Commandore shows Claude Code, Codex, Antigravity and OpenCode sessions collected by [FleetBridge](https://github.com/anandman/fleetbridge). Antigravity and OpenCode remain Untested. Review Done, manage manual Blocked status and Work/Monitor roles, and open supported sessions in their official applications.
 
 ## Current architecture
 
-This first extracted release connects to [Wokintosh](https://github.com/anandman/wokintosh)'s existing private publisher. Wokintosh remains the collection and shared-state authority; enable selected Agent widgets in Settings → iPhone & iPad. The dashboard window may be closed, but the Mac app and machine must stay running.
+Commandore connects to the independent FleetBridge service on your Mac. It owns machine polling, Agent lists and shared review/Blocked/background-role state. Wokintosh installs/configures it automatically; no dashboard Agents widget is required, and Wokintosh may close while the service keeps updating your phone/tablet.
 
-Publishing remains tied to selected dashboard widgets in this milestone. A standalone shared service, independent publication, a native Mac agent app, OSC 7501, notifications and in-app conversations are later work.
+In Wokintosh Settings → iPhone & iPad, enable publishing and choose the service-owned **Fleet** list or another Agent list. Each list has independent machine/provider/helper/inactive/Done-collapse filters. Existing Commandore pairing and list IDs survive the migration. Keep the publishing Mac awake and signed in, with Tailscale connected.
+
+This remains an **Alpha**, not a finished 1.0 product. The existing presentation stays for this service milestone. Native source-side Music/Calendar readers remain in Wokintosh; notifications, compact/native presentation changes, mobile machine/music views, OSC 7501 and in-app conversations are later work.
 
 ## Build your own
 
@@ -30,16 +32,16 @@ Choose your trusted iPhone/iPad in Xcode and Run. Alternatively:
     ./script/install_ios.sh --device DEVICE_UDID
     ./script/install_ios.sh --build-only
 
-The install script validates signed App Group and Keychain Sharing capabilities before installing. Keep build products outside Dropbox. The app pins Commandore Core 0.1.0 from GitHub; no dashboard checkout is needed.
+The install script validates signed App Group and Keychain Sharing capabilities before installing. Keep build products outside Dropbox. The app pins the same immutable FleetBridge revision as Wokintosh, using only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
 
 ## Pair and add widgets
 
 1. Keep Tailscale connected on the publishing Mac and mobile device.
-2. In Wokintosh Settings → iPhone & iPad, enable publishing and choose an Agents widget. Use the existing private HTTPS/Tailscale Serve setup and show its pairing code.
+2. In Wokintosh Settings → iPhone & iPad, enable publishing and choose Fleet or another Agent list. Use the existing private HTTPS/Tailscale Serve setup and show its pairing code.
 3. Open Commandore Settings, choose Scan pairing code, or paste the code. Allow Agent controls on the publisher if you want review/status actions.
 4. Add Commandore → Agents from the Home Screen widget gallery and select the desired published list if prompted.
 
-This is a new app identity. It installs alongside the old Wokintosh companion, and needs fresh pairing and fresh widgets. It does not inherit the old app's Keychain or App Group contents.
+Commandore has a different identity from the retired Wokintosh companion, so moving from that old app requires fresh pairing/widgets. Updates within Commandore retain its existing Keychain, App Group, pairing and widget selections.
 
 ## Verify
 

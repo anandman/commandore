@@ -1,5 +1,5 @@
 import Foundation
-import CommandoreCore
+import FleetBridgeCore
 
 protocol PhoneCredentialStore:Sendable {
     func load()throws->PhonePairing?

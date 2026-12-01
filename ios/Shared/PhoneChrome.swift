@@ -1,6 +1,6 @@
 import SwiftUI
 import UIKit
-import CommandoreCore
+import FleetBridgeCore
 
 // Same palette and provider artwork as the desktop's RetroChrome.swift.
 enum PhonePalette {

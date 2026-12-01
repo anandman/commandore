@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 import WidgetKit
-import CommandoreCore
+import FleetBridgeCore
 
 @main struct CommandoreApp:App {
     @StateObject private var store=PhoneStore()

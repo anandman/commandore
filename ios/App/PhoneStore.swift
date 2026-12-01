@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 import WidgetKit
-import CommandoreCore
+import FleetBridgeCore
 
 enum PhoneSettingsSheet:String,Identifiable {case scan,paste;var id:String {rawValue}}
 enum PhoneSessionPanel {case details,backgroundTasks}
@@ -197,7 +197,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         guard let controls,controls.allowed.contains(action) else {return nil}
         return AgentControlCommand(publisherID:feed.publisherID,widgetID:widget.id,rowID:rowID,action:action,revision:controls.revision)
     }
-    func backgroundRoleCommand(_ role:BackgroundTaskRole,task:CommandoreCore.BackgroundTask,row displayed:PublishedAgentRow)->AgentControlCommand? {
+    func backgroundRoleCommand(_ role:BackgroundTaskRole,task:FleetBridgeCore.BackgroundTask,row displayed:PublishedAgentRow)->AgentControlCommand? {
         guard snapshot.paired,snapshot.state != .offline,let feed=snapshot.feed,let widget=selectedWidget,
               let row=(widget.agents?.rows ?? []).first(where:{$0.id==displayed.id}) ?? widget.agents?.earlierRows?.first(where:{$0.id==displayed.id}),
               row.connected,let controls=row.backgroundControls,controls.revision==displayed.backgroundControls?.revision,

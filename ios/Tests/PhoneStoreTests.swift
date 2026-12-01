@@ -1,5 +1,5 @@
 import XCTest
-import CommandoreCore
+import FleetBridgeCore
 
 private final class StoreTestCredentials:PhoneCredentialStore,@unchecked Sendable {
     var value:PhonePairing?

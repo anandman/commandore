@@ -1,12 +1,12 @@
 # Commandore on your iPhone or iPad
 
-The companion is built from source and installed directly on iPhone or iPad (iOS/iPadOS 17+), with medium and large Home Screen Agent widgets and a full-width extra-large option on iPad. The app and extension share the portable CommandoreCore models; remote collectors keep using SSH.
+The companion is built from source and installed directly on iPhone or iPad (iOS/iPadOS 17+), with medium and large Home Screen Agent widgets and a full-width extra-large option on iPad. The app and extension share the portable FleetBridgeCore models; remote collectors keep using SSH.
 
 The iPad app supports portrait and landscape. All widget sizes use the same pairing and session links. Extra-large uses two columns and shows up to ten sessions. On iOS/iPadOS 27+, the app also supports Apple's tall extra-large portrait family where the system offers it; Apple documents that family for Today View on iPad. WidgetKit does not offer an arbitrary full-width, double-height Home Screen size.
 
 ## Build and install
 
-There is no prebuilt iOS download or TestFlight distribution yet. Build with your own Apple Account in **Xcode 27 or later** on a compatible Mac; the app runs on **iOS/iPadOS 17 or later**. The newer tall widget family is guarded for iOS/iPadOS 27+. The publishing Mac needs Wokintosh 2.0 or later, available as a signed Mac download or a source build.
+There is no prebuilt iOS download or TestFlight distribution yet. Build with your own Apple Account in **Xcode 27 or later** on a compatible Mac; the app runs on **iOS/iPadOS 17 or later**. The newer tall widget family is guarded for iOS/iPadOS 27+. The publishing Mac needs Wokintosh 2.2 or later, available as a signed Mac download or a source build.
 
 1. Clone the repository and create your private signing configuration:
 
@@ -30,7 +30,7 @@ There is no prebuilt iOS download or TestFlight distribution yet. Build with you
 
 3. Select **Commandore** and check **Signing & Capabilities** for both **Commandore** and **CommandoreAgentWidget**. Keep automatic signing enabled. Resolve any provisioning prompts for **App Groups** and **Keychain Sharing** using your account. A Mac Developer ID certificate cannot sign an iPhone build; Xcode may create an Apple Development certificate and device profiles.
 4. Connect your iPhone or iPad to the Mac by USB, unlock it and trust the Mac if prompted. Enable **Settings → Privacy & Security → Developer Mode** on the device if requested, including its restart/confirmation. Select that device as Xcode's run destination and choose **Product → Run**. After initial pairing, Xcode can offer wireless development on a reachable local network; Tailscale alone is not a substitute for Xcode's device pairing.
-5. Install Wokintosh 2.0 or later on the publishing Mac from the [Mac download](https://github.com/anandman/wokintosh/releases/latest). To build it yourself, clone the separate dashboard repository:
+5. Install Wokintosh 2.2 or later on the publishing Mac from the [Mac download](https://github.com/anandman/wokintosh/releases/latest). To build it yourself, clone the separate dashboard repository:
 
    ```sh
    git clone https://github.com/anandman/wokintosh.git
@@ -61,8 +61,8 @@ For Simulator builds, choose an iPhone/iPad simulator in Xcode. No device provis
 
 ## Connect the display Mac
 
-1. Use Wokintosh 2.0 or later on the Mac. Open **Settings → iPhone & iPad** and enable publishing.
-2. Select the Agent widgets to publish. Their machine/provider/helper/finished/Done-collapse choices stay on the Mac and also control your device’s contents.
+1. Use Wokintosh 2.2 or later on the Mac. Open **Settings → iPhone & iPad** and enable publishing.
+2. Select **Fleet** or another independent Agent list. Configure its machine/provider/helper/inactive/Done-collapse filters there. No dashboard Agents widget is required.
 3. Follow the private Tailscale setup shown there. The dedicated route is:
 
    ```sh
@@ -74,21 +74,21 @@ For Simulator builds, choose an iPhone/iPad simulator in Xcode. No device provis
 5. Show the private pairing code. In the companion app choose **Scan pairing code**. The code grants viewing access to selected widgets and, when **Allow Agent controls** is enabled on the Mac, review/manual Blocked controls. Keep it private.
 6. Add the **Agents** widget using the steps below.
 
-The display Mac and Wokintosh must remain running. The dashboard window can be closed. If macOS pauses the app during memory pressure, resume it before refreshing the companion. A paused or sleeping publisher cannot answer requests. Your iPhone or iPad needs its Tailscale connection. There is no public relay, iCloud sync, provider command endpoint, or keep-awake change.
+The display Mac must stay awake and signed in. FleetBridge starts at login and restarts after a crash; it keeps collecting and publishing when Wokintosh closes. Source-side native Music/Calendar readers still need Wokintosh on their source Mac. A sleeping or paused service cannot answer requests. Your iPhone or iPad needs its Tailscale connection. There is no public relay, iCloud sync, provider command endpoint, or keep-awake change.
 
 ## Add the Home Screen widget
 
 1. Open Commandore on your paired iPad and tap **Refresh** so its saved list includes the latest collector links.
 2. Long-press an empty part of the Home Screen, then choose **Edit → Add Widget**.
 3. Search for **Commandore**, choose **Agents**, and swipe to the **extra-large** size for a full-width, two-column list on iPad. Medium and large remain available. Tap **Add Widget**, then **Done**.
-4. Long-press the new widget and choose **Edit Widget**. Set **Published widget** to your Mac's **Agents** widget (or the name you gave it).
+4. Long-press the new widget and choose **Edit Widget**. Set **Published widget** to the service's **Fleet** list or another published Agent list.
 5. Tap a session row to open its official app directly. Details appear only if the link is missing or cannot be opened.
 
-These Home Screen controls follow [Apple's iPad widget instructions](https://support.apple.com/en-ie/guide/ipad/ipadb0de8630/27/ipados/27). For the tall option on iPadOS 27+, swipe right to Today View and use its widget gallery. See Apple's [extra-large](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralarge) and [extra-large portrait](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralargeportrait) families for platform availability. Compact sizes and larger text may show fewer rows with an overflow count. USB is unnecessary after installation. Keep Tailscale connected and Wokintosh running on the publishing Mac. Refresh timing remains controlled by iPadOS; the widget's **As of** time shows the age of its source data.
+These Home Screen controls follow [Apple's iPad widget instructions](https://support.apple.com/en-ie/guide/ipad/ipadb0de8630/27/ipados/27). For the tall option on iPadOS 27+, swipe right to Today View and use its widget gallery. See Apple's [extra-large](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralarge) and [extra-large portrait](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralargeportrait) families for platform availability. Compact sizes and larger text may show fewer rows with an overflow count. USB is unnecessary after installation. Keep Tailscale connected and the publishing Mac awake/signed in; FleetBridge runs independently of Wokintosh. Refresh timing remains controlled by iPadOS; the widget's **As of** time shows the age of its source data.
 
 ## Review and status controls
 
-On your publishing Mac, enable **Settings → iPhone & iPad → Allow Agent controls**. It is off by default. While enabled, anyone with the current pairing key can use these controls for selected published Agent widgets. Existing pairings keep working; the setting and key stay out of setup exports/templates.
+On your publishing Mac, enable **Settings → iPhone & iPad → Allow Agent controls**. It is off by default. While enabled, anyone with the current pairing key can use these controls for selected published Agent lists. Existing pairings keep working; the setting and key stay out of setup exports/templates.
 
 The app follows the desktop interactions:
 
@@ -98,7 +98,7 @@ The app follows the desktop interactions:
 - Long-press a row for **Mark Blocked** or **Clear Manual Blocked**. A provider-reported blocked goal is cleared in its own app.
 - Tap the Mac icon for **Settings**, including connection, published widget selection, pairing and unpairing.
 
-Reviewing clears the unread notice; a Mac widget configured to include inactive sessions can still show the session. Commands change Wokintosh bookkeeping on the publishing Mac. They do not send prompts, approve actions, stop agents, or alter provider goals.
+Reviewing clears the unread notice; a Mac widget configured to include inactive sessions can still show the session. Commands change FleetBridge bookkeeping on the publishing Mac. They do not send prompts, approve actions, stop agents, or alter provider goals.
 
 Widgets use the same provider artwork and a compact striped header, with colors that follow light/dark appearance. Their purple Done checkmark reviews that notice directly. Tap the widget background/header to open its Agent list, then long-press a row for status controls. iOS reserves the widget's long-press menu for its own options. Separate action targets and larger text can reduce visible row counts; overflow remains accurate.
 
@@ -146,4 +146,4 @@ Tall family, where offered by iOS/iPadOS 27+:
 
 Antigravity App/CLI and OpenCode App/CLI are **Untested integrations**. The app and widgets show their official logos, Untested labels and the same Wokintosh review controls. Antigravity IDE is excluded. No live-provider end-to-end test has been performed.
 
-A missing mobile link opens session details with setup guidance. Configure a verified per-session HTTPS navigation link on the source machine using the [provider guide](https://github.com/anandman/commandore-core/blob/main/docs/PROVIDERS.md). Antigravity needs its Remote Control instance and conversation link; a conversation ID alone is insufficient. OpenCode needs an authenticated web interface reachable from the device. Wokintosh does not start or publish either service automatically.
+A missing mobile link opens session details with setup guidance. Configure a verified per-session HTTPS navigation link on the source machine using the [provider guide](https://github.com/anandman/fleetbridge/blob/main/docs/PROVIDERS.md). Antigravity needs its Remote Control instance and conversation link; a conversation ID alone is insufficient. OpenCode needs an authenticated web interface reachable from the device. Wokintosh does not start or publish either service automatically.

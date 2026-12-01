@@ -1,5 +1,5 @@
 import SwiftUI
-import CommandoreCore
+import FleetBridgeCore
 
 struct PhoneSessionRow:View {
     @ObservedObject var store:PhoneStore

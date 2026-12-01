@@ -1,6 +1,6 @@
 import SwiftUI
 import WidgetKit
-import CommandoreCore
+import FleetBridgeCore
 
 struct AgentTimelineProvider:AppIntentTimelineProvider {
     func placeholder(in context:Context)->AgentWidgetEntry {.example()}

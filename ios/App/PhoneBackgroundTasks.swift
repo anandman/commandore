@@ -1,5 +1,5 @@
 import SwiftUI
-import CommandoreCore
+import FleetBridgeCore
 
 struct PhoneSessionSheet:View {
     @ObservedObject var store:PhoneStore
@@ -32,7 +32,7 @@ struct PhoneBackgroundTaskSheet:View {
             }
         }.task {await store.refresh()}
     }
-    private func taskView(_ task:CommandoreCore.BackgroundTask,row:PublishedAgentRow)->some View {
+    private func taskView(_ task:FleetBridgeCore.BackgroundTask,row:PublishedAgentRow)->some View {
         VStack(alignment:.leading,spacing:8) {
             Text(task.label).font(PhonePalette.font(18,bold:true)).fixedSize(horizontal:false,vertical:true)
             Text(task.kind.capitalized+" · "+(task.status.isActive && !task.isVerified(at:Date()) ? "Unverified" : task.status.label))
