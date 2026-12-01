@@ -1,0 +1,12 @@
+.build/
+.swiftpm/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+*.local.xcconfig
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.env
+ios/*.xcodeproj/

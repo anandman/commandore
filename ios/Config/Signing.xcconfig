@@ -1,0 +1,5 @@
+// Override the team locally for your Apple developer account.
+DEVELOPMENT_TEAM =
+COMMANDORE_BUNDLE_ID = dev.commandore.mobile
+COMMANDORE_APP_GROUP_ID = group.dev.commandore.mobile.shared
+#include? "Signing.local.xcconfig"
