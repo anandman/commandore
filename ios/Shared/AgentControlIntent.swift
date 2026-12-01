@@ -1,6 +1,6 @@
 import AppIntents
 import WidgetKit
-import CommandoreCore
+import FleetBridgeCore
 
 /// Only the publishing Mac can validate and commit this receipt-checked action.
 struct PerformAgentControlIntent:AppIntent {

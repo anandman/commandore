@@ -1,5 +1,5 @@
 import SwiftUI
-import CommandoreCore
+import FleetBridgeCore
 
 struct PhoneSettingsView:View {
     @ObservedObject var store:PhoneStore
@@ -18,7 +18,7 @@ struct PhoneSettingsView:View {
                         if store.snapshot.paired {
                             Button("Unpair this device",role:.destructive) {confirmUnpair=true}.frame(minHeight:44).tint(PhonePalette.attention)
                         } else {
-                            Text("Show the pairing code in Wokintosh Settings → iPhone & iPad on your Mac.")
+                            Text("Commandore Alpha · Show the FleetBridge pairing code in Wokintosh Settings → iPhone & iPad on your Mac.")
                             Button("Scan pairing code",systemImage:"qrcode.viewfinder") {store.settingsSheet = .scan}.buttonStyle(PhoneRetroButtonStyle(prominent:true))
                             Button("Paste pairing code") {store.settingsSheet = .paste}.buttonStyle(PhoneRetroButtonStyle())
                         }

@@ -1,6 +1,6 @@
 import Foundation
 import Darwin
-import CommandoreCore
+import FleetBridgeCore
 
 /// A short cross-process transaction for the app and WidgetKit extension.
 /// Never hold this lock while fetching or waiting on another task.
@@ -40,7 +40,7 @@ struct PhoneRepositoryCoordinator {
         return lease.until>Date()
     }
     func beginAction(_ id:UUID)throws {
-        guard !actionInProgress() else {throw CommandoreCore.AgentControlError.busy}
+        guard !actionInProgress() else {throw FleetBridgeCore.AgentControlError.busy}
         try JSONEncoder().encode(ActionLease(id:id,until:Date().addingTimeInterval(30))).write(to:leaseURL,options:.atomic)
         try FileManager.default.setAttributes([.posixPermissions:0o600,.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:leaseURL.path)
     }

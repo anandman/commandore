@@ -1,5 +1,5 @@
 import SwiftUI
-import CommandoreCore
+import FleetBridgeCore
 
 struct PhoneAgentRowView:View {
     let row:PublishedAgentRow

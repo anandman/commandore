@@ -1,6 +1,6 @@
 import XCTest
 import WidgetKit
-import CommandoreCore
+import FleetBridgeCore
 
 final class PhoneWidgetTests:XCTestCase {
     func testProviderArtworkResolvesInTheOwningResourceBundle() {

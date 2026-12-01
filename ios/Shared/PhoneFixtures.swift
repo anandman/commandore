@@ -1,5 +1,5 @@
 import Foundation
-import CommandoreCore
+import FleetBridgeCore
 
 #if DEBUG
 private final class PreviewPhoneCredentials:PhoneCredentialStore,@unchecked Sendable {

@@ -1,5 +1,5 @@
 import AppIntents
-import CommandoreCore
+import FleetBridgeCore
 
 struct PublishedWidgetEntity:AppEntity {
     let id:String

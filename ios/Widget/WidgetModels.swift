@@ -1,6 +1,6 @@
 import Foundation
 import WidgetKit
-import CommandoreCore
+import FleetBridgeCore
 
 struct AgentWidgetEntry:TimelineEntry {
     var date:Date

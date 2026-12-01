@@ -1,6 +1,6 @@
 import Foundation
 import Security
-import CommandoreCore
+import FleetBridgeCore
 
 struct KeychainPhoneCredentials:PhoneCredentialStore {
     private let accessGroup:String

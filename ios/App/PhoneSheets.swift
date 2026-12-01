@@ -1,5 +1,5 @@
 import SwiftUI
-import CommandoreCore
+import FleetBridgeCore
 
 struct PhoneModal<Content:View>:View {
     let title:String
@@ -24,7 +24,7 @@ struct PhonePasteSheet:View {
         PhoneModal(title:"Pair with your Mac") {
             PhoneRetroWindow(title:"Pairing code") {
                 VStack(alignment:.leading,spacing:14) {
-                    Text("Paste the private pairing code shown by Wokintosh on your Mac.").font(PhonePalette.font())
+                    Text("Paste the private FleetBridge pairing code shown in Wokintosh on your Mac.").font(PhonePalette.font())
                     TextEditor(text:$text).font(.system(.caption,design:.monospaced)).frame(minHeight:180)
                         .scrollContentBackground(.hidden).padding(6).background(.white).overlay(Rectangle().stroke(.black,lineWidth:1))
                         .accessibilityLabel("Private pairing code").privacySensitive()
