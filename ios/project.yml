@@ -6,7 +6,7 @@ options:
 packages:
   FleetBridge:
     url: https://github.com/anandman/fleetbridge.git
-    revision: d9fc33d2af5e7e501274c09a8c8cf1f9aa85aa6a
+    revision: d377e6f37d9befac3863f3dc8d327c6924e235c3
 configFiles:
   Debug: Config/Signing.xcconfig
   Release: Config/Signing.xcconfig

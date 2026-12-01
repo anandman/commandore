@@ -13,12 +13,12 @@ struct PhoneSettingsView:View {
                         Text(connectionLabel).font(PhonePalette.font(15)).foregroundStyle(PhonePalette.secondary)
                         if let date=store.selectedWidget?.agents?.asOf {Text("As of \(date.formatted(date:.abbreviated,time:.shortened))").font(.caption)}
                         if let widgets=store.snapshot.feed?.widgets,widgets.count>1 {
-                            Picker("Agent widget",selection:$store.selectedWidgetID) {ForEach(widgets){Text($0.name).tag(Optional($0.id))}}.tint(.black)
+                            Picker("Agent list",selection:$store.selectedWidgetID) {ForEach(widgets){Text($0.name).tag(Optional($0.id))}}.tint(.black)
                         }
                         if store.snapshot.paired {
                             Button("Unpair this device",role:.destructive) {confirmUnpair=true}.frame(minHeight:44).tint(PhonePalette.attention)
                         } else {
-                            Text("Commandore Alpha · Show the FleetBridge pairing code in Wokintosh Settings → iPhone & iPad on your Mac.")
+                            Text("Show the FleetBridge pairing code in Wokintosh Settings → iPhone & iPad on your Mac.")
                             Button("Scan pairing code",systemImage:"qrcode.viewfinder") {store.settingsSheet = .scan}.buttonStyle(PhoneRetroButtonStyle(prominent:true))
                             Button("Paste pairing code") {store.settingsSheet = .paste}.buttonStyle(PhoneRetroButtonStyle())
                         }
@@ -27,10 +27,11 @@ struct PhoneSettingsView:View {
                 PhoneRetroWindow(title:"Home Screen") {
                     VStack(alignment:.leading,spacing:12) {
                         Text("Hold an empty part of your Home Screen, choose Edit → Add Widget, then search for Commandore.").font(PhonePalette.font(16))
-                        Text("Choose Agents and a size. Hold the new widget, choose Edit Widget, and select your published Agent widget.").font(PhonePalette.font(16))
+                        Text("Choose Agents and a size. Hold the new widget, choose Edit Widget, and select your published Agent list.").font(PhonePalette.font(16))
                         Text("Keep your publishing Mac and Tailscale running. iOS decides when widgets refresh; check their As of time.").font(PhonePalette.font(14,relativeTo:.caption)).foregroundStyle(PhonePalette.secondary)
                     }.padding(16)
                 }
+                Text("Commandore Alpha").font(PhonePalette.font(14,relativeTo:.caption)).foregroundStyle(PhonePalette.secondary)
             }
         }
         .sheet(item:$store.settingsSheet,onDismiss:store.settingsSheetDismissed) {sheet in
