@@ -81,7 +81,7 @@ private struct AgentWidgetCandidateView:View {
         } else {
             VStack(alignment:.leading,spacing:8) {
                 Label("Commandore Agents",systemImage:"terminal").font(.headline)
-                Text(entry.paired ? "Choose a published Agent widget." : (entry.connection == .authorizationRequired ? "Pair with your Mac again." : "Pair with Commandore on your Mac."))
+                Text(entry.paired ? "Choose a published Agent widget." : (entry.connection == .authorizationRequired ? "Pair with your Mac again." : "Pair with Wokintosh on your Mac."))
                     .font(.subheadline).foregroundStyle(.secondary)
                 Link("Open Commandore",destination:URL(string:"commandore://dashboard")!).font(.subheadline.weight(.semibold))
             }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
