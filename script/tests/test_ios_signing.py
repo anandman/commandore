@@ -34,3 +34,13 @@ class IOSSigningTests(unittest.TestCase):
     def test_rejects_unresolved_identifiers(self):
         self.app_info['CommandoreAppGroupIdentifier']='$(COMMANDORE_APP_GROUP_ID)'
         with self.assertRaises(ValueError):self.validate()
+
+    def test_requires_development_push_entitlement_on_opt_in(self):
+        self.app_info['CommandoreAPNSEnvironment'] = 'development'
+        with self.assertRaisesRegex(ValueError, 'Push Notifications'):
+            self.validate()
+        self.app_ent['aps-environment'] = 'production'
+        with self.assertRaisesRegex(ValueError, 'Push Notifications'):
+            self.validate()
+        self.app_ent['aps-environment'] = 'development'
+        self.validate()
