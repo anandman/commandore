@@ -9,7 +9,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
 @MainActor final class PhoneStore:ObservableObject {
     @Published private(set) var snapshot=PhoneSnapshot.empty
     @Published var selectedWidgetID:UUID? {
-        didSet {UserDefaults.standard.set(selectedWidgetID?.uuidString,forKey:"selectedPublishedWidget")}
+        didSet {
+            UserDefaults.standard.set(selectedWidgetID?.uuidString,forKey:"selectedPublishedWidget")
+            updateNotificationContext()
+        }
     }
     @Published var selectedSession:PublishedAgentRow? {
         didSet {if selectedSession==nil {selectedRoute=nil;navigationMessage=nil;if oldValue != nil {pendingNavigation=nil}}}
@@ -36,6 +39,8 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     typealias SessionLauncher = @MainActor (URL,@escaping LaunchCompletion)->Void
     private let launch:SessionLauncher
     let preview:Bool
+    let notifications:PhoneNotifications?
+    private var unpairing=false
     convenience init() {
         #if DEBUG
         let preview=ProcessInfo.processInfo.arguments.contains("--sample-data")
@@ -48,17 +53,18 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             #else
             let repository=try PhoneRepository.live()
             #endif
-            self.init(repository:repository,preview:preview)
+            self.init(repository:repository,preview:preview,notifications:preview ? nil : .live())
         } catch {self.init(repository:nil,preview:preview);message=error.localizedDescription}
     }
-    init(repository:PhoneRepository?,preview:Bool=false,launch:SessionLauncher?=nil) {
-        self.preview=preview;self.repository=repository
+    init(repository:PhoneRepository?,preview:Bool=false,notifications:PhoneNotifications?=nil,launch:SessionLauncher?=nil) {
+        self.preview=preview;self.repository=repository;self.notifications=notifications
         self.launch=launch ?? {url,completion in UIApplication.shared.open(url,options:[:],completionHandler:completion)}
         do {
             let loaded=try repository?.snapshot() ?? .empty
             snapshot=loaded
         } catch {message=error.localizedDescription}
         selectedWidgetID=UserDefaults.standard.string(forKey:"selectedPublishedWidget").flatMap(UUID.init(uuidString:)) ?? snapshot.feed?.widgets.first?.id
+        updateNotificationContext()
     }
     var selectedWidget:PublishedWidget? {
         snapshot.feed?.widgets.first(where:{$0.id==selectedWidgetID}) ?? snapshot.feed?.widgets.first
@@ -71,6 +77,17 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         if let route=selectedRoute,value.paired,let feed=value.feed,let row=route.resolve(in:feed) {selectedSession=row}
         else {selectedSession=nil}
         if selectedWidgetID==nil {selectedWidgetID=value.feed?.widgets.first?.id}
+        updateNotificationContext()
+    }
+    private func updateNotificationContext() {
+        guard let notifications else {return}
+        if snapshot.state == .authorizationRequired {notifications.resetPairing();return}
+        guard snapshot.paired,let pairing=try? repository?.notificationPairing() else {
+            notifications.setContext(nil)
+            return
+        }
+        let viewID=selectedWidget.flatMap { $0.agents == nil ? nil : $0.id }
+        notifications.setContext(.init(pairing:pairing,publisherID:snapshot.feed?.publisherID,viewID:viewID))
     }
     private func readLatest()throws {
         if let repository {apply(try repository.snapshot())}
@@ -83,21 +100,27 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         repeat {
             refreshAgain=false
             let acknowledge=acknowledgeNextActionError;acknowledgeNextActionError=false
+            let wasOffline=snapshot.state == .offline
             do {
                 _=try await repository.refresh(acknowledgingActionError:acknowledge)
                 // Another operation may have paired/unpaired while the fetch was suspended.
                 try readLatest();message=nil
+                if snapshot.state == .current {notifications?.publisherReachable(afterReconnect:wasOffline)}
                 WidgetCenter.shared.reloadAllTimelines()
             } catch {apply((try? repository.snapshot()) ?? .empty);message=error.localizedDescription}
         } while refreshAgain
         refreshing=false
     }
     func pair(_ text:String) {
-        guard let repository,!preview else {return}
+        guard let repository,!preview,!unpairing else {return}
+        guard notifications?.hasRegistration != true else {
+            message="This device still has alerts registered with its previous publishing Mac. Refresh Commandore and unpair before scanning a new code."
+            return
+        }
         pendingNavigation=nil
         do {
             let pairing=try PhonePairing.decode(Data(text.utf8))
-            try repository.pair(pairing);selectedSession=nil;selectedWidgetID=nil
+            try repository.pair(pairing);notifications?.resetPairing();selectedSession=nil;selectedWidgetID=nil
             try readLatest();WidgetCenter.shared.reloadAllTimelines()
             Task {await refresh()}
         } catch {
@@ -107,10 +130,25 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         }
     }
     func unpair() {
-        guard let repository,!preview else {return}
+        guard let repository,!preview,!unpairing else {return}
+        guard let notifications,notifications.hasRegistration else {finishUnpair(repository);return}
+        unpairing=true
+        Task {
+            defer {unpairing=false}
+            guard await notifications.removeBeforeUnpair() else {
+                message="Commandore is still paired. Reconnect to your publishing Mac and try Unpair again. You can turn off alerts immediately in your device’s Settings."
+                return
+            }
+            finishUnpair(repository)
+        }
+    }
+    private func finishUnpair(_ repository:PhoneRepository) {
         pendingNavigation=nil;selectedSession=nil;apply(.empty);selectedWidgetID=nil
-        do {try repository.unpair();WidgetCenter.shared.reloadAllTimelines()}
-        catch {message=error.localizedDescription}
+        do {
+            try repository.unpair()
+            notifications?.resetPairing()
+            WidgetCenter.shared.reloadAllTimelines()
+        } catch {message=error.localizedDescription}
     }
     func handle(_ url:URL) {
         guard url.scheme=="commandore" else {return}

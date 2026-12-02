@@ -55,9 +55,17 @@ Once Xcode signing/device setup is ready, the command-line helper is another ins
 script/install_ios.sh --device YOUR_DEVICE_UDID
 ```
 
-Find the device identifier in **Xcode → Window → Devices and Simulators**. The helper builds outside the checkout in a separate folder for each device, verifies the signed app, embedded widget and their matching App Group/Keychain capabilities, and installs to the explicitly chosen device. Separate folders keep iPhone and iPad asset thinning from invalidating each other's signed resources. `--build-only` prepares a signed build without installing; `--dry-run` prints the operations. `--team YOUR_TEAM_ID` overrides the local team for that invocation. The helper does not request passwords or revoke certificates.
+Find the device identifier in **Xcode → Window → Devices and Simulators**. The helper builds outside the checkout in a separate folder for each device, verifies the signed app, embedded widget and their matching App Group/Keychain capabilities, plus the app’s APNs environment when enabled, and installs to the explicitly chosen device. Separate folders keep iPhone and iPad asset thinning from invalidating each other's signed resources. `--build-only` prepares a signed build without installing; `--dry-run` prints the operations. `--team YOUR_TEAM_ID` overrides the local team for that invocation. The helper does not request passwords or revoke certificates.
 
 For Simulator builds, choose an iPhone/iPad simulator in Xcode. No device provisioning is needed. The Debug launch argument `--sample-data` shows fictional sessions without pairing or connecting to a Mac; these are also the source of the documentation previews.
+
+## Optional notifications
+
+For direct development installs, enable Push Notifications for the Commandore App ID in your Apple Developer account and use a development provisioning profile with that capability. Add `COMMANDORE_APNS_ENVIRONMENT = development` to `ios/Config/Signing.local.xcconfig`. This is the APNs sandbox environment. Configure the publishing Mac’s FleetBridge APNs sender for that environment and the same app bundle identifier. [Apple APNs entitlement documentation](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment)
+
+After pairing, turn on **Needs You**, **Done**, or both in Commandore Settings and allow notifications when iOS requests permission. Both switches start off on each newly paired device. Alerts follow the selected Agent list and omit session details. Tap an alert to open Commandore and refresh the list. To change system permission, use the device’s Settings.
+
+Changing alert preferences requires reaching the publishing Mac. If removal is pending while offline, reconnect to the Mac to retry. Commandore keeps the pairing until it can confirm removal when you unpair. Use your device’s Settings to stop showing Commandore alerts immediately.
 
 ## Connect the display Mac
 

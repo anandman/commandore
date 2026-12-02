@@ -31,6 +31,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CommandoreAPNSEnvironment</key>
+	<string>$(COMMANDORE_APNS_ENVIRONMENT)</string>
 	<key>CommandoreAppGroupIdentifier</key>
 	<string>$(COMMANDORE_APP_GROUP_ID)</string>
 	<key>CommandoreKeychainAccessGroup</key>

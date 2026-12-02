@@ -12,7 +12,7 @@ Commandore connects to the independent FleetBridge service on your Mac. It owns 
 
 In Wokintosh Settings → iPhone & iPad, enable publishing and choose the service-owned **Fleet** list or another Agent list. Each list has independent machine/provider/helper/inactive/Done-collapse filters. Existing Commandore pairing and list IDs survive the migration. Keep the publishing Mac awake and signed in, with Tailscale connected.
 
-This remains an **Alpha**, not a finished 1.0 product. The existing presentation stays for this service milestone. Native source-side Music/Calendar readers remain in Wokintosh; notifications, compact/native presentation changes, mobile machine/music views, OSC 7501 and in-app conversations are later work.
+This remains an **Alpha**, not a finished 1.0 product. The existing presentation stays for this service milestone. Native source-side Music/Calendar readers remain in Wokintosh; compact/native presentation changes, mobile machine/music views, OSC 7501 and in-app conversations are later work.
 
 ## Build your own
 
@@ -32,7 +32,7 @@ Choose your trusted iPhone/iPad in Xcode and Run. Alternatively:
     ./script/install_ios.sh --device DEVICE_UDID
     ./script/install_ios.sh --build-only
 
-The install script validates signed App Group and Keychain Sharing capabilities before installing. Keep build products outside Dropbox. The app pins the same immutable FleetBridge revision as Wokintosh, using only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
+The install script validates signed App Group, Keychain Sharing and any configured Push Notifications capability before installing. Keep build products outside Dropbox. The app pins the same immutable FleetBridge revision as Wokintosh, using only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
 
 ## Pair and add widgets
 
@@ -40,6 +40,7 @@ The install script validates signed App Group and Keychain Sharing capabilities 
 2. In Wokintosh Settings → iPhone & iPad, enable publishing and choose Fleet or another Agent list. Use the existing private HTTPS/Tailscale Serve setup and show its pairing code.
 3. Open Commandore Settings, choose Scan pairing code, or paste the code. Allow Agent controls on the publisher if you want review/status actions.
 4. Add Commandore → Agents from the Home Screen widget gallery and select the desired published list if prompted.
+5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list.
 
 Commandore has a different identity from the retired Wokintosh companion, so moving from that old app requires fresh pairing/widgets. Updates within Commandore retain its existing Keychain, App Group, pairing and widget selections.
 

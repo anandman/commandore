@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that a signed companion app and widget share their configured storage."""
+"""Check the signed app and widget capabilities for a direct install."""
 from pathlib import Path
 import plistlib
 import subprocess
@@ -31,6 +31,11 @@ def validate_capabilities(app_info, app_ent, widget_info, widget_ent):
         prefixes.add(prefix)
     if len(teams) != 1 or len(prefixes) != 1:
         raise ValueError('The app and widget must use the same signing team and App ID prefix.')
+    push_environment = app_info.get('CommandoreAPNSEnvironment', 'disabled')
+    if (push_environment not in ('disabled', 'development', 'production') or
+            (push_environment != 'disabled' and app_ent.get('aps-environment') != push_environment) or
+            'aps-environment' in widget_ent):
+        raise ValueError('The app’s Push Notifications capability must match its configured APNs environment.')
 
 
 def validate(app):

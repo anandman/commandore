@@ -2,4 +2,9 @@
 DEVELOPMENT_TEAM =
 COMMANDORE_BUNDLE_ID = dev.commandore.mobile
 COMMANDORE_APP_GROUP_ID = group.dev.commandore.mobile.shared
+COMMANDORE_APNS_ENVIRONMENT = disabled
+COMMANDORE_ENTITLEMENTS_disabled = App/Commandore.entitlements
+COMMANDORE_ENTITLEMENTS_development = App/CommandorePush.entitlements
+COMMANDORE_ENTITLEMENTS_production = App/CommandorePush.entitlements
+COMMANDORE_APP_ENTITLEMENTS = $(COMMANDORE_ENTITLEMENTS_$(COMMANDORE_APNS_ENVIRONMENT))
 #include? "Signing.local.xcconfig"

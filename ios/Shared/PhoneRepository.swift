@@ -53,6 +53,12 @@ struct PhoneRepository:Sendable {
         let feed=cache.load()
         return PhoneSnapshot(feed:feed,state:feed==nil ? .offline : status.state,lastFetchedAt:status.lastFetchedAt,paired:true,actionMessage:coordinator.actionMessage())
     }
+    func notificationPairing()throws->PhonePairing? {
+        try coordinator.withLock {
+            guard cache.status().state != .authorizationRequired else {return nil}
+            return try credentials.load()
+        }
+    }
     func pair(_ pairing:PhonePairing)throws {
         try coordinator.withLock {
             try coordinator.advanceGeneration()

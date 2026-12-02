@@ -4,14 +4,24 @@ import WidgetKit
 import FleetBridgeCore
 
 @main struct CommandoreApp:App {
+    @UIApplicationDelegateAdaptor(PhoneNotificationDelegate.self) private var notificationDelegate
     @StateObject private var store=PhoneStore()
     @Environment(\.scenePhase) private var scenePhase
     var body:some Scene {
         WindowGroup {
             PhoneRootView(store:store)
                 .onOpenURL {store.handle($0)}
-                .task {await store.refresh()}
-                .onChange(of:scenePhase) {_,phase in if phase == .active {Task {await store.refresh()}}}
+                .task {
+                    notificationDelegate.connect(store.notifications) {Task {await store.refresh()}}
+                    store.notifications?.activate()
+                    await store.refresh()
+                }
+                .onChange(of:scenePhase) {_,phase in
+                    if phase == .active {
+                        store.notifications?.activate()
+                        Task {await store.refresh()}
+                    }
+                }
         }
     }
 }
