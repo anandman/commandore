@@ -26,7 +26,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     }
     @Published var settingsVisible=false
     @Published var settingsSheet:PhoneSettingsSheet?
-    private enum IncomingDestination {case widget(PhoneWidgetRoute),session(PhoneRoute),dashboard}
+    private enum IncomingDestination {
+        case widget(PhoneWidgetRoute), session(PhoneRoute), notification(AgentNotificationRoute), dashboard
+    }
+    private var waitingForAlert: AgentNotificationRoute?
     private var deferredDestination:IncomingDestination?
     private enum ModalDismissal {case settingsChild,settings,session,earlier}
     private var waitingForDismissal:ModalDismissal?
@@ -101,6 +104,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
            value.feed?.widgets.contains(where: { $0.id == selectedWidgetID }) != true { selectedWidgetID = list }
         loadDisplayPreferences()
         updateNotificationContext()
+        if let alert = waitingForAlert {
+            waitingForAlert = nil
+            if selectedSession == nil, earlierSelection == nil, !settingsVisible { _ = presentAlert(alert) }
+        }
     }
     private func updateNotificationContext() {
         guard let notifications else {return}
@@ -140,7 +147,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             message="This device still has alerts registered with its previous publishing Mac. Refresh Commandore and unpair before scanning a new code."
             return
         }
-        pendingNavigation=nil
+        pendingNavigation=nil;waitingForAlert=nil
         do {
             let pairing=try PhonePairing.decode(Data(text.utf8))
             try repository.pair(pairing);notifications?.resetPairing();selectedSession=nil;selectedWidgetID=nil
@@ -166,7 +173,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         }
     }
     private func finishUnpair(_ repository:PhoneRepository) {
-        pendingNavigation=nil;selectedSession=nil;apply(.empty);selectedWidgetID=nil
+        pendingNavigation=nil;waitingForAlert=nil;selectedSession=nil;apply(.empty);selectedWidgetID=nil
         do {
             try repository.unpair()
             notifications?.resetPairing()
@@ -180,7 +187,21 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         else if let route=PhoneWidgetRoute(url:url) {destination = .widget(route)}
         else if let route=PhoneRoute(url:url) {destination = .session(route)}
         else {return}
-        pendingNavigation=nil;deferredDestination=destination
+        receive(destination)
+    }
+    func handleNotification(_ sealed: String?) {
+        guard let sealed, let pairing = try? repository?.notificationPairing(),
+              let route = try? AgentNotificationPreview.open(sealed, pairingToken: pairing.token).route else {
+            Task { await refresh() }
+            return
+        }
+        receive(.notification(route))
+    }
+
+    private func receive(_ destination: IncomingDestination) {
+        pendingNavigation = nil
+        waitingForAlert = nil
+        deferredDestination = destination
         resumeDeferredNavigation()
     }
     func settingsSheetDismissed() {finishedDismissing(.settingsChild)}
@@ -203,6 +224,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     private func navigateIncoming(_ destination:IncomingDestination) {
         switch destination {
         case .session(let route):open(route)
+        case .notification(let alert):
+            do { try readLatest() } catch { message = error.localizedDescription; return }
+            if !presentAlert(alert) { waitingForAlert = alert }
+            Task { await refresh() }
         case .dashboard:do {try readLatest()} catch {message=error.localizedDescription}
         case .widget(let route):
             do {try readLatest()} catch {message=error.localizedDescription;return}
@@ -211,12 +236,19 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             if route.section == .earlier {earlierSelection=route}
         }
     }
+    @discardableResult private func presentAlert(_ alert: AgentNotificationRoute) -> Bool {
+        guard snapshot.paired, let feed = snapshot.feed, let route = alert.resolve(in: feed),
+              let row = route.resolve(in: feed) else { return false }
+        selectedWidgetID = route.widgetID
+        showDetails(row, route: route)
+        return true
+    }
     func open(_ row:PublishedAgentRow) {
         guard let publisher=snapshot.feed?.publisherID,let widget=selectedWidget else {return}
         open(PhoneRoute(publisherID:publisher,widgetID:widget.id,rowID:row.id))
     }
     func open(_ route:PhoneRoute) {
-        pendingNavigation=nil;selectedSession=nil
+        pendingNavigation=nil;waitingForAlert=nil;selectedSession=nil
         navigate(route)
     }
     func openSelectedSession(backup:Bool=false) {
@@ -283,7 +315,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     func showSessionDetails(_ row:PublishedAgentRow,panel:PhoneSessionPanel = .details) {
         guard let publisher=snapshot.feed?.publisherID,let widget=selectedWidget else {return}
         let route=PhoneRoute(publisherID:publisher,widgetID:widget.id,rowID:row.id)
-        pendingNavigation=nil
+        pendingNavigation=nil;waitingForAlert=nil
         do {try readLatest()} catch {message=error.localizedDescription;return}
         guard snapshot.paired,let feed=snapshot.feed,let latest=route.resolve(in:feed) else {return}
         showDetails(latest,route:route,panel:panel)

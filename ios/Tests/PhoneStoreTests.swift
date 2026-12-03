@@ -15,6 +15,35 @@ private struct StoreTestClient:PhoneFetching {
     }
 }
 final class PhoneStoreTests:XCTestCase {
+    @MainActor func testTappingEncryptedAlertShowsExactSessionWithoutExternalLaunch() throws {
+        let fixture = try linkedFixture(provider: "codex", url: "codex://threads/fixture")
+        defer { try? FileManager.default.removeItem(at: fixture.repository.cache.directory) }
+        let route = AgentNotificationRoute(publisherID: fixture.route.publisherID, widgetID: fixture.route.widgetID, rowID: fixture.route.rowID)
+        let envelope = try AgentNotificationPreview(agentName: "Fixture", kind: .done, route: route).seal(pairingToken: pairing().token)
+        let store = PhoneStore(repository: fixture.repository, launch: { _, _ in XCTFail("An alert must open inside Commandore") })
+        store.handleNotification(envelope)
+        XCTAssertEqual(store.selectedSession?.id, fixture.row.id)
+        XCTAssertEqual(store.selectedWidget?.id, fixture.route.widgetID)
+        XCTAssertEqual(store.sessionPanel, .details)
+    }
+
+    @MainActor func testNotificationTapWaitsForSettingsAndScopesToPairing() throws {
+        let fixture = try linkedFixture(provider: "claude", url: "claude://code/session_fixture123456789")
+        defer { try? FileManager.default.removeItem(at: fixture.repository.cache.directory) }
+        let route = AgentNotificationRoute(publisherID: fixture.route.publisherID, widgetID: fixture.route.widgetID, rowID: fixture.route.rowID)
+        let preview = AgentNotificationPreview(agentName: "Fixture", kind: .needsYou, route: route)
+        let store = PhoneStore(repository: fixture.repository, launch: { _, _ in XCTFail("An alert must open inside Commandore") })
+        store.settingsVisible = true
+        store.handleNotification(try preview.seal(pairingToken: String(repeating: "B", count: 43)))
+        XCTAssertTrue(store.settingsVisible)
+        XCTAssertNil(store.selectedSession)
+        store.handleNotification(try preview.seal(pairingToken: pairing().token))
+        XCTAssertFalse(store.settingsVisible)
+        XCTAssertNil(store.selectedSession)
+        store.settingsDismissed()
+        XCTAssertEqual(store.selectedSession?.id, fixture.row.id)
+    }
+
     @MainActor func testBackgroundTaskSheetBuildsQualifiedRoleCommandWithoutOpeningProvider()throws {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer {try? FileManager.default.removeItem(at:root)}
