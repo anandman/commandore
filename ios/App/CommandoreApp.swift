@@ -12,7 +12,7 @@ import FleetBridgeCore
             PhoneRootView(store:store)
                 .onOpenURL {store.handle($0)}
                 .task {
-                    notificationDelegate.connect(store.notifications) {Task {await store.refresh()}}
+                    notificationDelegate.connect(store.notifications, openAlert: store.handleNotification)
                     store.notifications?.activate()
                     await store.refresh()
                 }
