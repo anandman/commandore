@@ -2,7 +2,7 @@
 
 The companion is built from source and installed directly on iPhone or iPad (iOS/iPadOS 17+), with medium and large Home Screen Agent widgets and a full-width extra-large option on iPad. The app and its extensions share the portable FleetBridgeCore models. Remote collectors keep using SSH.
 
-The iPad app supports portrait and landscape. All widget sizes use the same pairing and session links. Extra-large uses two columns and shows up to ten sessions. On iOS/iPadOS 27+, the app also supports Apple's tall extra-large portrait family where the system offers it; Apple documents that family for Today View on iPad. WidgetKit does not offer an arbitrary full-width, double-height Home Screen size.
+The iPad app supports portrait and landscape. All widget sizes use the same pairing and session links. Extra-large uses two columns and shows up to twelve sessions. On iOS/iPadOS 27+, the app also supports Apple's tall extra-large portrait family where the system offers it; Apple documents that family for Today View on iPad. WidgetKit does not offer an arbitrary full-width, double-height Home Screen size.
 
 ## Build and install
 
@@ -65,7 +65,7 @@ For direct development installs, enable Push Notifications for the Commandore Ap
 
 After pairing, turn on **Needs You**, **Done**, or both in Commandore Settings and allow notifications when iOS requests permission. Both switches start off on each newly paired device. Alerts follow the selected Agent list. Tap an alert to open Commandore and refresh the list. To change system permission, use the device’s Settings.
 
-With Commandore 1.0.3 Alpha (build 4) and a publisher that supports previews, alerts can show the agent name and a short verified status when available, even with the app closed. APNs carries a generic alert and the encrypted preview. Commandore decrypts the preview on the device using its existing Keychain pairing. Previews omit personal details. The original generic alert appears if the preview is unavailable or the device cannot read an authorized pairing, including before the first unlock after a restart. The device’s notification preview settings control what appears on the Lock Screen. [Apple notification service documentation](https://developer.apple.com/documentation/usernotifications/modifying-content-in-newly-delivered-notifications)
+With Commandore 1.0.3 Alpha or later and a publisher that supports previews, alerts can show the agent name and a short verified status when available, even with the app closed. APNs carries a generic alert and the encrypted preview. Commandore decrypts the preview on the device using its existing Keychain pairing. Previews omit personal details. The original generic alert appears if the preview is unavailable or the device cannot read an authorized pairing, including before the first unlock after a restart. The device’s notification preview settings control what appears on the Lock Screen. [Apple notification service documentation](https://developer.apple.com/documentation/usernotifications/modifying-content-in-newly-delivered-notifications)
 
 Changing alert preferences requires reaching the publishing Mac. If removal is pending while offline, reconnect to the Mac to retry. Commandore keeps the pairing until it can confirm removal when you unpair. Use your device’s Settings to stop showing Commandore alerts immediately.
 
@@ -93,6 +93,8 @@ The display Mac must stay awake and signed in. FleetBridge starts at login and r
 3. Search for **Commandore**, choose **Agents**, and swipe to the **extra-large** size for a full-width, two-column list on iPad. Medium and large remain available. Tap **Add Widget**, then **Done**.
 4. Long-press the new widget and choose **Edit Widget**. Set **Published widget** to the service's **Fleet** list or another published Agent list.
 5. Tap a session row to open its official app directly. Details appear only if the link is missing or cannot be opened.
+
+Choose the widget’s sort and filter in **Edit Widget**. **Follow App** uses the settings for its selected list. A specific sort or filter applies to just that widget. **Needs attention** includes Needs You and Blocked. Use Commandore **Settings → Display** to choose how long Done sessions stay in the main list. Older unread sessions remain available through Earlier Done.
 
 These Home Screen controls follow [Apple's iPad widget instructions](https://support.apple.com/en-ie/guide/ipad/ipadb0de8630/27/ipados/27). For the tall option on iPadOS 27+, swipe right to Today View and use its widget gallery. See Apple's [extra-large](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralarge) and [extra-large portrait](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralargeportrait) families for platform availability. Compact sizes and larger text may show fewer rows with an overflow count. USB is unnecessary after installation. Keep Tailscale connected and the publishing Mac awake/signed in; FleetBridge runs independently of Wokintosh. Refresh timing remains controlled by iPadOS; the widget's **As of** time shows the age of its source data.
 

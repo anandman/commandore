@@ -15,10 +15,10 @@ struct PhoneBackgroundTaskSheet:View {
     private var row:PublishedAgentRow? {store.selectedSession?.id==rowID ? store.selectedSession : nil}
     var body:some View {
         PhoneModal(title:"Background Tasks") {
-            PhoneRetroWindow(title:row?.session.title ?? "Session") {
+            PhoneSettingsSection(title:row?.session.title ?? "Session") {
                 VStack(alignment:.leading,spacing:16) {
                     if let row {
-                        Text(row.hostName+" · "+row.session.statusLabel).font(PhonePalette.font(15)).foregroundStyle(PhonePalette.secondary)
+                        Text(row.hostName+" · "+row.session.statusLabel).font(.subheadline).foregroundStyle(PhonePalette.secondary)
                         ForEach(row.session.background?.tasks ?? []) {task in taskView(task,row:row);Divider()}
                         if row.session.background?.tasks.isEmpty != false {
                             Text("No tracked background tasks. Update this machine’s collector if tasks are missing.").foregroundStyle(PhonePalette.secondary)
@@ -26,7 +26,7 @@ struct PhoneBackgroundTaskSheet:View {
                         if row.backgroundControls == nil {Text("Role changes need Allow Agent controls enabled on your publishing Mac and a connected source.").font(.caption).foregroundStyle(PhonePalette.secondary)}
                     } else {Text("This session is no longer available.")}
                     Text("Work keeps a session Working. Monitor allows Monitoring between active turns. Automatic uses the provider’s task type. Choices apply to this task run; they don’t start or stop it.")
-                        .font(PhonePalette.font(14)).foregroundStyle(PhonePalette.secondary).fixedSize(horizontal:false,vertical:true)
+                        .font(.caption).foregroundStyle(PhonePalette.secondary).fixedSize(horizontal:false,vertical:true)
                     if let error=store.message {Text(error).font(.callout).foregroundStyle(PhonePalette.attention)}
                 }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
             }
@@ -34,9 +34,9 @@ struct PhoneBackgroundTaskSheet:View {
     }
     private func taskView(_ task:FleetBridgeCore.BackgroundTask,row:PublishedAgentRow)->some View {
         VStack(alignment:.leading,spacing:8) {
-            Text(task.label).font(PhonePalette.font(18,bold:true)).fixedSize(horizontal:false,vertical:true)
+            Text(task.label).font(.headline.weight(.semibold)).fixedSize(horizontal:false,vertical:true)
             Text(task.kind.capitalized+" · "+(task.status.isActive && !task.isVerified(at:Date()) ? "Unverified" : task.status.label))
-                .font(PhonePalette.font(14)).foregroundStyle(PhonePalette.secondary)
+                .font(.caption).foregroundStyle(PhonePalette.secondary)
             Text(task.id).font(.caption.monospaced()).foregroundStyle(PhonePalette.secondary).lineLimit(2).textSelection(.enabled)
             if task.status.isActive {
                 Picker("Treat as",selection:Binding(get:{task.role ?? .automatic},set:{role in
