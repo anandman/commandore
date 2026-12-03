@@ -58,10 +58,8 @@ if $commandore_ios_dry_run; then
     exit 0
 fi
 "${commandore_ios_command[@]}"
-[ -d "$commandore_ios_app/PlugIns/CommandoreAgentWidget.appex" ] || { printf '%s\n' 'The app is missing its Agent widget.' >&2; exit 1; }
 /usr/bin/codesign --verify --deep --strict "$commandore_ios_app"
-# An archive can be signed successfully while missing the capabilities shared by
-# the app and extension. Refuse installation until both signed bundles have them.
+# Validate both embedded extensions and the capabilities they share with the app.
 python3 "$commandore_ios_root/script/validate_ios.py" "$commandore_ios_app"
 if $commandore_ios_build_only; then
     printf 'Prepared %s\n' "$commandore_ios_app"

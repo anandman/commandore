@@ -99,7 +99,7 @@ private struct PhoneNotificationSettings: View {
 
     private var statusText: String {
         switch notifications.status {
-        case .off, .ready: return "Alerts follow the selected Agent list and keep session details off the Lock Screen."
+        case .off, .ready: return "Alerts follow the selected Agent list. When available, previews show the agent name and a short verified status."
         case .needsAgentList: return "Choose a published Agent list to receive alerts."
         case .systemPermissionRequired: return "Allow notifications for Commandore in your device’s Settings."
         case .registrationFailed: return "This device couldn’t register for notifications."

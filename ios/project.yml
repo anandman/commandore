@@ -6,7 +6,7 @@ options:
 packages:
   FleetBridge:
     url: https://github.com/anandman/fleetbridge.git
-    revision: 6fc57398568078156a70fe00de7d48ffbd926054
+    revision: bc237393f0d6cb43e250c08f39abe4b5386893d4
 configFiles:
   Debug: Config/Signing.xcconfig
   Release: Config/Signing.xcconfig
@@ -15,8 +15,8 @@ settings:
     SWIFT_VERSION: '5.0'
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: '1,2'
-    MARKETING_VERSION: '1.0.2'
-    CURRENT_PROJECT_VERSION: '3'
+    MARKETING_VERSION: '1.0.3'
+    CURRENT_PROJECT_VERSION: '4'
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   Commandore:
@@ -30,6 +30,8 @@ targets:
       - package: FleetBridge
         product: FleetBridgeCore
       - target: CommandoreAgentWidget
+        embed: true
+      - target: CommandoreNotificationService
         embed: true
     settings:
       base:
@@ -88,6 +90,38 @@ targets:
       properties:
         com.apple.security.application-groups: [$(COMMANDORE_APP_GROUP_ID)]
         keychain-access-groups: [$(AppIdentifierPrefix)$(COMMANDORE_BUNDLE_ID).shared]
+  CommandoreNotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - NotificationService
+      - Shared/PhoneCredentials.swift
+      - Shared/PhoneRepository.swift
+      - Shared/PhoneRepositoryCoordinator.swift
+    dependencies:
+      - package: FleetBridge
+        product: FleetBridgeCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(COMMANDORE_BUNDLE_ID).notification-service
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Commandore Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CommandoreAppGroupIdentifier: $(COMMANDORE_APP_GROUP_ID)
+        CommandoreKeychainAccessGroup: $(AppIdentifierPrefix)$(COMMANDORE_BUNDLE_ID).shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: NotificationService/CommandoreNotificationService.entitlements
+      properties:
+        com.apple.security.application-groups: [$(COMMANDORE_APP_GROUP_ID)]
+        keychain-access-groups: [$(AppIdentifierPrefix)$(COMMANDORE_BUNDLE_ID).shared]
   CommandoreTests:
     type: bundle.unit-test
     platform: iOS
@@ -96,6 +130,7 @@ targets:
       - Shared
       - App/PhoneStore.swift
       - App/PhoneNotifications.swift
+      - NotificationService/NotificationService.swift
       - Widget/WidgetModels.swift
       - Widget/AgentWidgetView.swift
     dependencies:
