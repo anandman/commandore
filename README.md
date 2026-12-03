@@ -22,7 +22,7 @@ Use Xcode 27+, XcodeGen 2.46+, an Apple Account configured for development signi
     cd commandore
     cp ios/Config/Signing.local.xcconfig.example ios/Config/Signing.local.xcconfig
 
-Set DEVELOPMENT_TEAM in the ignored local file. Default identifiers are dev.commandore.mobile, dev.commandore.mobile.agents and group.dev.commandore.mobile.shared. Developers may use their own matching identifiers; update local signing settings and let Xcode provision matching capabilities.
+Set DEVELOPMENT_TEAM in the ignored local file. The default bundle IDs are `dev.commandore.mobile`, `dev.commandore.mobile.agents` and `dev.commandore.mobile.notification-service`. The app and both extensions use the `group.dev.commandore.mobile.shared` App Group. Developers may use their own matching identifiers; update local signing settings and let Xcode provision matching capabilities.
 
     xcodegen generate --spec ios/project.yml
     open ios/Commandore.xcodeproj
@@ -32,7 +32,7 @@ Choose your trusted iPhone/iPad in Xcode and Run. Alternatively:
     ./script/install_ios.sh --device DEVICE_UDID
     ./script/install_ios.sh --build-only
 
-The install script validates signed App Group, Keychain Sharing and any configured Push Notifications capability before installing. Keep build products outside Dropbox. The app pins the same immutable FleetBridge revision as Wokintosh, using only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
+Before installing, the script validates the signed app, widget and notification service, including the shared Keychain and App Group capabilities and any app Push Notifications capability. Keep build products outside Dropbox. The app pins the same immutable FleetBridge revision as Wokintosh, using only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
 
 ## Pair and add widgets
 
@@ -40,7 +40,7 @@ The install script validates signed App Group, Keychain Sharing and any configur
 2. In Wokintosh Settings → iPhone & iPad, enable publishing and choose Fleet or another Agent list. Use the existing private HTTPS/Tailscale Serve setup and show its pairing code.
 3. Open Commandore Settings, choose Scan pairing code, or paste the code. Allow Agent controls on the publisher if you want review/status actions.
 4. Add Commandore → Agents from the Home Screen widget gallery and select the desired published list if prompted.
-5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list.
+5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list. Commandore 1.0.3 Alpha (build 4) can show the agent name and a short verified status while the app is closed. The device decrypts the preview with the existing pairing key. When a preview cannot be decrypted, the generic alert still appears.
 
 Commandore has a different identity from the retired Wokintosh companion, so moving from that old app requires fresh pairing/widgets. Updates within Commandore retain its existing Keychain, App Group, pairing and widget selections.
 
