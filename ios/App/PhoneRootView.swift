@@ -151,12 +151,21 @@ struct PhoneRootView: View {
                     Text(note).font(.callout).foregroundStyle(PhonePalette.attention).padding(16)
                 }
                 ForEach(presentation.sections) { section in
-                    if let title = section.title {
-                        sectionHeading(title, count: section.rows.count, status: section.status)
-                    }
-                    ForEach(section.rows) { row in
-                        PhoneSessionRow(store: store, row: row, compact: store.compactRows, showStatus: section.status == nil, at: now)
-                        Divider().padding(.horizontal, 16)
+                    Section {
+                        ForEach(section.rows) { row in
+                            VStack(spacing: 0) {
+                                PhoneSessionRow(store: store, row: row, compact: store.compactRows,
+                                                showStatus: section.status == nil, at: now)
+                                Divider().padding(.horizontal, 16)
+                            }
+                            // Rebuild the row's controls when its status or review action changes.
+                            .id(SessionAppearance(id: row.id, status: PhoneAgentStatus(row),
+                                                  canReview: row.controls?.allowed.contains(.reviewDone) == true))
+                        }
+                    } header: {
+                        if let title = section.title {
+                            sectionHeading(title, count: section.rows.count, status: section.status)
+                        }
                     }
                 }
                 if presentation.rows.isEmpty {
@@ -239,4 +248,10 @@ struct PhoneRootView: View {
         }
         .frame(maxHeight: .infinity)
     }
+}
+
+private struct SessionAppearance: Hashable {
+    let id: String
+    let status: PhoneAgentStatus
+    let canReview: Bool
 }
