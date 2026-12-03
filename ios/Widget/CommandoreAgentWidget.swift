@@ -7,29 +7,33 @@ struct AgentTimelineProvider:AppIntentTimelineProvider {
     func snapshot(for configuration:SelectAgentWidgetIntent,in context:Context)async->AgentWidgetEntry {
         if context.isPreview {return .example()}
         let snapshot=(try? PhoneRepository.live().snapshot()) ?? .empty
-        return .make(snapshot:snapshot,selection:configuration.widget?.id,at:Date())
+        return .make(snapshot:snapshot,selection:configuration.widget?.id,at:Date(),
+                     sort:configuration.sort.override,filter:configuration.filter.override)
     }
     func timeline(for configuration:SelectAgentWidgetIntent,in context:Context)async->Timeline<AgentWidgetEntry> {
         let now=Date()
         let snapshot:PhoneSnapshot
         if let repository=try? PhoneRepository.live(),let refreshed=try? await repository.refresh() {snapshot=refreshed}
         else {snapshot = .empty}
-        let entry=AgentWidgetEntry.make(snapshot:snapshot,selection:configuration.widget?.id,at:now)
-        var entries=[entry]
-        if let agents=entry.widget?.agents {
-            let size=AgentWidgetLayout.size(for:context.family)
-            let transitions=[false,true].flatMap {accessibility in
-                // The smallest layouts may show only the source time and overflow.
-                let limits:[Int?]=[nil,0]
-                return limits.flatMap {limit in
-                    PhoneWidgetPresentation(agents:agents,size:size,accessibility:accessibility,connection:snapshot.state,at:now,maximumRows:limit).staleTransitions
-                }
+        let entry = AgentWidgetEntry.make(snapshot: snapshot, selection: configuration.widget?.id, at: now,
+                                          sort: configuration.sort.override, filter: configuration.filter.override)
+        let refresh = now.addingTimeInterval(900)
+        var transitions = Set<Date>()
+        if let agents = entry.widget?.agents {
+            let presentation = PhoneAgentPresentation(agents, preferences: entry.preferences, at: now)
+            let capacity = AgentWidgetLayout.capacity(for: context.family, accessibility: false)
+            for row in presentation.rows.prefix(capacity) where row.freshness(at: now) == .current {
+                if let date = row.sourceObservedAt { transitions.insert(date.addingTimeInterval(1801)) }
             }
-            for transition in Set(transitions).sorted() {
-                var stale=entry;stale.date=transition;entries.append(stale)
-            }
+            if let date = agents.sourceObservedAt { transitions.insert(date.addingTimeInterval(1801)) }
+            transitions.formUnion(presentation.doneTransitions)
         }
-        return Timeline(entries:entries,policy:.after(now.addingTimeInterval(900)))
+        let entries = [entry] + transitions.filter { $0 > now && $0 < refresh }.sorted().map { date in
+            var future = entry
+            future.date = date
+            return future
+        }
+        return Timeline(entries: entries, policy: .after(refresh))
     }
 }
 

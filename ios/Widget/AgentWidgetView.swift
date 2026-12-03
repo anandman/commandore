@@ -3,125 +3,176 @@ import WidgetKit
 import AppIntents
 import FleetBridgeCore
 
-/// WidgetKit supplies different content heights on iPad, iPhone and with larger text.
-/// Prefer the most rows whose intrinsic height fits; the footer always keeps its space.
-struct AgentWidgetContentView:View {
-    let entry:AgentWidgetEntry
-    let family:WidgetFamily
+struct AgentWidgetContentView: View {
+    let entry: AgentWidgetEntry
+    let family: WidgetFamily
     @Environment(\.dynamicTypeSize) private var typeSize
-    var body:some View {
-        let limit=AgentWidgetLayout.size(for:family).capacity(accessibility:typeSize.isAccessibilitySize)
-        ViewThatFits(in:.vertical) {
-            ForEach(Array((1...limit).reversed()),id:\.self) {count in
-                AgentWidgetCandidateView(entry:entry,family:family,maximumRows:count)
-            }
-            AgentWidgetCandidateView(entry:entry,family:family,maximumRows:1,showHeader:false)
-            AgentWidgetCandidateView(entry:entry,family:family,maximumRows:0)
-        }
-    }
-}
 
-private struct AgentWidgetCandidateView:View {
-    let entry:AgentWidgetEntry
-    let family:WidgetFamily
-    let maximumRows:Int
-    var showHeader=true
-    @Environment(\.dynamicTypeSize) private var typeSize
-    var body:some View {
-        if let agents=entry.widget?.agents,let publisherID=entry.publisherID,let widget=entry.widget {
-            let size=AgentWidgetLayout.size(for:family)
-            let presentation=PhoneWidgetPresentation(agents:agents,size:size,
-                                                     accessibility:typeSize.isAccessibilitySize,connection:entry.connection,at:entry.date,maximumRows:maximumRows)
-            VStack(alignment:.leading,spacing:4) {
-                if showHeader {
-                    HStack(alignment:.firstTextBaseline) {
-                        PhoneStripes()
-                        Text(widget.name).font(PhonePalette.font(14,bold:true,relativeTo:.subheadline)).lineLimit(1)
-                        PhoneStripes()
-                        Spacer(minLength:4)
-                        if presentation.attentionCount>0 {Text("\(presentation.attentionCount) need you").font(.caption.weight(.semibold)).foregroundStyle(.orange)}
-                        else if entry.sample {Text("SAMPLE").font(.caption2.bold()).foregroundStyle(.secondary)}
-                    }.background(PhonePalette.widgetChrome)
-                    Rectangle().fill(.primary.opacity(0.6)).frame(height:1)
+    var body: some View {
+        if let widget = entry.widget, let agents = widget.agents, let publisherID = entry.publisherID {
+            let presentation = PhoneAgentPresentation(agents, preferences: entry.preferences, at: entry.date)
+            let capacity = AgentWidgetLayout.capacity(for: family, accessibility: typeSize.isAccessibilitySize)
+            let count = min(capacity, presentation.rows.count)
+            ViewThatFits(in: .vertical) {
+                ForEach(Array((0...count).reversed()), id: \.self) { limit in
+                    candidate(widget: widget, agents: agents, publisherID: publisherID,
+                              presentation: presentation, limit: limit)
                 }
-                if presentation.rows.isEmpty {
-                    Text(agents.totalCount>0 ? "Open session list" : (presentation.offline ? "Source unavailable" : (presentation.stale ? "Waiting for fresh data" : "No active sessions")))
-                        .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
-                } else {
-                    if size.columns==2 {
-                        Grid(horizontalSpacing:20,verticalSpacing:4) {
-                            ForEach(Array(stride(from:0,to:presentation.rows.count,by:2)),id:\.self) {index in
-                                GridRow(alignment:.top) {
-                                    sessionLink(presentation.rows[index],publisherID:publisherID,widgetID:widget.id)
-                                    if index+1<presentation.rows.count {
-                                        sessionLink(presentation.rows[index+1],publisherID:publisherID,widgetID:widget.id)
-                                    } else {Color.clear.gridCellUnsizedAxes([.horizontal,.vertical]).accessibilityHidden(true)}
-                                }
-                                if index+2<presentation.rows.count {Divider().gridCellColumns(2)}
-                            }
-                        }
-                    } else {
-                        ForEach(presentation.rows) {row in
-                            sessionLink(row,publisherID:publisherID,widgetID:widget.id)
-                            if row.id != presentation.rows.last?.id {Divider()}
-                        }
-                    }
-                    Spacer(minLength:0)
-                }
-                if entry.actionMessage != nil {
-                    Text("Action not confirmed · open Commandore").font(.caption2).foregroundStyle(PhonePalette.widgetAttention).lineLimit(1)
-                }
-                HStack(spacing:5) {
-                    Text(asOf(presentation)).lineLimit(1).layoutPriority(1)
-                    Spacer(minLength:0)
-                    if presentation.earlierDoneCount>0 {Link("Done · \(presentation.earlierDoneCount) unread",destination:PhoneWidgetRoute(publisherID:publisherID,widgetID:widget.id).url).lineLimit(1)}
-                    if presentation.hiddenCount>0 {Text("+\(presentation.hiddenCount)").accessibilityLabel("\(presentation.hiddenCount) more sessions")}
-                }.font(.caption2).foregroundStyle(presentation.offline || presentation.stale ? .orange : .secondary)
-            }.privacySensitive()
+            }
         } else {
-            VStack(alignment:.leading,spacing:8) {
-                Label("Commandore Agents",systemImage:"terminal").font(.headline)
-                Text(entry.paired ? "Choose a published Agent list." : (entry.connection == .authorizationRequired ? "Pair with your Mac again." : "Pair with FleetBridge on your Mac."))
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Commandore Agents", systemImage: "terminal").font(.headline)
+                Text(entry.paired ? "Choose an Agent list." : (entry.connection == .authorizationRequired ? "Pair with your Mac again." : "Pair with FleetBridge on your Mac."))
                     .font(.subheadline).foregroundStyle(.secondary)
-                Link("Open Commandore",destination:URL(string:"commandore://dashboard")!).font(.subheadline.weight(.semibold))
-            }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
+                Link("Open Commandore", destination: URL(string: "commandore://dashboard")!)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
     }
-    private func sessionLink(_ row:PublishedAgentRow,publisherID:UUID,widgetID:UUID)->some View {
-        HStack(spacing:2) {
-            Link(destination:PhoneRoute(publisherID:publisherID,widgetID:widgetID,rowID:row.id).url) {
-                PhoneAgentRowView(row:row,offline:entry.connection == .offline,showFreshness:false,at:entry.date)
-                    .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-            if let controls=row.controls,controls.allowed.contains(.reviewDone),
-               let data=try? AgentControlCommand(publisherID:publisherID,widgetID:widgetID,rowID:row.id,action:.reviewDone,revision:controls.revision).encoded(),
-               let receipt=String(data:data,encoding:.utf8) {
-                Button(intent:PerformAgentControlIntent(receipt:receipt)) {
-                    Image(systemName:"checkmark.circle")
-                        .font(.system(size:20)).foregroundStyle(PhonePalette.widgetPurple)
-                        .frame(width:44,height:44).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Review Done: \(row.session.title)").invalidatableContent()
+
+    private func candidate(widget: PublishedWidget, agents: PublishedAgents, publisherID: UUID,
+                           presentation: PhoneAgentPresentation, limit: Int) -> some View {
+        let rows = Array(presentation.rows.prefix(limit))
+        let twoColumns = AgentWidgetLayout.size(for: family).columns == 2
+        let split = (rows.count + 1) / 2
+        let statuses = presentation.rows.map(PhoneAgentStatus.init)
+        let blocked = statuses.filter { $0 == .blocked }.count
+        let needsYou = statuses.filter { $0 == .needsYou }.count
+        let timestamp = WidgetTimestamp(rows: rows, source: agents.sourceObservedAt,
+                                        offline: entry.connection == .offline || (agents.offlineSourceCount ?? 0) > 0,
+                                        at: entry.date)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                PhoneRainbowMark().frame(width: 19, height: 17)
+                Text(widget.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                summary(needsYou, status: .needsYou)
+                summary(blocked, status: .blocked)
             }
-        }.frame(maxWidth:.infinity,alignment:.leading)
+            if rows.isEmpty {
+                Text(emptyLabel(count: presentation.totalCount, timestamp: timestamp))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            } else if twoColumns {
+                HStack(alignment: .top, spacing: 18) {
+                    column(rows.prefix(split), publisherID: publisherID, widgetID: widget.id)
+                    column(rows.dropFirst(split), publisherID: publisherID, widgetID: widget.id)
+                }
+            } else {
+                column(rows[...], publisherID: publisherID, widgetID: widget.id)
+            }
+            Spacer(minLength: 0)
+            if entry.actionMessage != nil {
+                Text("Action not confirmed · open Commandore").font(.caption2).foregroundStyle(PhonePalette.attention).lineLimit(1)
+            }
+            HStack(spacing: 4) {
+                Text(timestamp.label).lineLimit(1).layoutPriority(1)
+                    .foregroundStyle(timestamp.offline || timestamp.stale ? PhonePalette.attention : .secondary)
+                Spacer(minLength: 0)
+                if presentation.earlierDoneCount > 0 {
+                    Link("Done · \(presentation.earlierDoneCount) unread",
+                         destination: PhoneWidgetRoute(publisherID: publisherID, widgetID: widget.id).url)
+                        .lineLimit(1)
+                }
+                let hidden = max(0, presentation.totalCount - rows.count)
+                if hidden > 0 {
+                    Text("+\(hidden)").accessibilityLabel("\(hidden) more sessions")
+                }
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+        }
+        .privacySensitive()
     }
-    private func asOf(_ p:PhoneWidgetPresentation)->String {
-        let prefix=p.offline ? "Offline · " : (p.stale ? "Stale · " : "")
-        guard let date=p.asOf else {return prefix+"Not yet updated"}
-        let sameDay=Calendar.current.isDate(date,inSameDayAs:entry.date)
-        return prefix+"As of "+date.formatted(date:sameDay ? .omitted : .abbreviated,time:.shortened)
+
+    @ViewBuilder private func summary(_ count: Int, status: PhoneAgentStatus) -> some View {
+        if count > 0 {
+            HStack(spacing: 3) {
+                PhoneStatusIcon(status: status).accessibilityHidden(true)
+                Text(count.formatted()).monospacedDigit()
+            }
+            .font(.caption.weight(.semibold)).foregroundStyle(status.color)
+            .accessibilityLabel("\(count) \(status.title)")
+        }
+    }
+
+    private func column(_ rows: ArraySlice<PublishedAgentRow>, publisherID: UUID, widgetID: UUID) -> some View {
+        VStack(spacing: 2) {
+            ForEach(rows) { row in
+                sessionLink(row, publisherID: publisherID, widgetID: widgetID)
+                if row.id != rows.last?.id { Divider() }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func sessionLink(_ row: PublishedAgentRow, publisherID: UUID, widgetID: UUID) -> some View {
+        let receipt: String? = {
+            guard let controls = row.controls, controls.allowed.contains(.reviewDone),
+                  let data = try? AgentControlCommand(publisherID: publisherID, widgetID: widgetID, rowID: row.id,
+                                                      action: .reviewDone, revision: controls.revision).encoded() else { return nil }
+            return String(data: data, encoding: .utf8)
+        }()
+        return HStack(spacing: 2) {
+            Link(destination: PhoneRoute(publisherID: publisherID, widgetID: widgetID, rowID: row.id).url) {
+                HStack(spacing: 2) {
+                    PhoneAgentRowView(row: row, compact: true, inWidget: true, offline: entry.connection == .offline, at: entry.date)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if receipt == nil {
+                        PhoneStatusIcon(status: PhoneAgentStatus(row)).font(.subheadline).frame(width: 27)
+                    }
+                }
+                .frame(minHeight: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let receipt {
+                Button(intent: PerformAgentControlIntent(receipt: receipt)) {
+                    Image(systemName: "checkmark.circle")
+                        .foregroundStyle(PhonePalette.purple).frame(width: 27, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Review Done: \(row.session.title)")
+                .invalidatableContent()
+            }
+        }
+    }
+
+    private func emptyLabel(count: Int, timestamp: WidgetTimestamp) -> String {
+        if count > 0 { return "Open session list" }
+        if timestamp.offline { return "Source unavailable" }
+        if timestamp.stale { return "Waiting for fresh data" }
+        return entry.preferences.filter == .attention ? "No agents need attention" : "No active sessions"
     }
 }
 
-struct AgentWidgetEntryView:View {
-    let entry:AgentWidgetEntry
-    @Environment(\.widgetFamily) private var family
-    private var dashboardURL:URL {
-        guard let publisher=entry.publisherID,let widget=entry.widget else {return URL(string:"commandore://dashboard")!}
-        return PhoneWidgetRoute(publisherID:publisher,widgetID:widget.id,section:.agents).url
+private struct WidgetTimestamp {
+    let offline: Bool
+    let stale: Bool
+    let label: String
+
+    init(rows: [PublishedAgentRow], source: Date?, offline: Bool, at now: Date) {
+        self.offline = offline || rows.contains { !$0.connected }
+        let date = rows.isEmpty ? source : (rows.allSatisfy { $0.sourceObservedAt != nil } ? rows.compactMap(\.sourceObservedAt).min() : nil)
+        stale = date.map { now.timeIntervalSince($0) > 1800 || $0.timeIntervalSince(now) > 60 } ?? true
+        let prefix = self.offline ? "Offline · " : (stale ? "Stale · " : "")
+        label = prefix + (date.map {
+            "As of " + $0.formatted(date: Calendar.current.isDate($0, inSameDayAs: now) ? .omitted : .abbreviated, time: .shortened)
+        } ?? "Not yet updated")
     }
-    var body:some View {
-        AgentWidgetContentView(entry:entry,family:family)
-            .containerBackground(for:.widget) {PhonePalette.widgetPaper}
+}
+
+struct AgentWidgetEntryView: View {
+    let entry: AgentWidgetEntry
+    @Environment(\.widgetFamily) private var family
+
+    private var dashboardURL: URL {
+        guard let publisher = entry.publisherID, let widget = entry.widget else { return URL(string: "commandore://dashboard")! }
+        return PhoneWidgetRoute(publisherID: publisher, widgetID: widget.id, section: .agents).url
+    }
+
+    var body: some View {
+        AgentWidgetContentView(entry: entry, family: family)
+            .containerBackground(for: .widget) { PhonePalette.paper }
             .foregroundStyle(.primary)
             .widgetURL(dashboardURL)
     }

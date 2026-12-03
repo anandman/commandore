@@ -8,35 +8,46 @@ struct PhoneSettingsView:View {
     var body:some View {
         PhoneModal(title:"Settings") {
             VStack(spacing:15) {
-                PhoneRetroWindow(title:"Connection") {
+                PhoneSettingsSection(title:"Connection") {
                     VStack(alignment:.leading,spacing:12) {
-                        Label(store.snapshot.feed?.publisherName ?? "Your publishing Mac",systemImage:"desktopcomputer").font(PhonePalette.font(18,bold:true))
-                        Text(connectionLabel).font(PhonePalette.font(15)).foregroundStyle(PhonePalette.secondary)
+                        Label(store.snapshot.feed?.publisherName ?? "Your publishing Mac",systemImage:"desktopcomputer").font(.headline.weight(.semibold))
+                        Text(connectionLabel).font(.subheadline).foregroundStyle(PhonePalette.secondary)
                         if let date=store.selectedWidget?.agents?.asOf {Text("As of \(date.formatted(date:.abbreviated,time:.shortened))").font(.caption)}
                         if let widgets=store.snapshot.feed?.widgets,widgets.count>1 {
-                            Picker("Agent list",selection:$store.selectedWidgetID) {ForEach(widgets){Text($0.name).tag(Optional($0.id))}}.tint(.black)
+                            Picker("Agent list",selection:$store.selectedWidgetID) {ForEach(widgets){Text($0.name).tag(Optional($0.id))}}
                         }
                         if store.snapshot.paired {
                             Button("Unpair this device",role:.destructive) {confirmUnpair=true}
                                 .frame(minHeight:44).tint(PhonePalette.attention)
                         } else {
                             Text("Show the FleetBridge pairing code in Wokintosh Settings → iPhone & iPad on your Mac.")
-                            Button("Scan pairing code",systemImage:"qrcode.viewfinder") {store.settingsSheet = .scan}.buttonStyle(PhoneRetroButtonStyle(prominent:true))
-                            Button("Paste pairing code") {store.settingsSheet = .paste}.buttonStyle(PhoneRetroButtonStyle())
+                            Button("Scan pairing code",systemImage:"qrcode.viewfinder") {store.settingsSheet = .scan}.buttonStyle(.borderedProminent)
+                            Button("Paste pairing code") {store.settingsSheet = .paste}.buttonStyle(.bordered)
                         }
                     }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
+                }
+                if store.selectedWidget?.agents != nil {
+                    PhoneSettingsSection(title: "Display") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Picker("Keep Done in main list", selection: retention) {
+                                ForEach(PhoneDoneRetention.allCases) { Text($0.title).tag($0) }
+                            }
+                            Text("Older unread completions stay in Earlier Done. This setting applies to the selected list and its Home Screen widgets on this device.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.padding(16)
+                    }
                 }
                 if store.snapshot.paired,let notifications=store.notifications {
                     PhoneNotificationSettings(notifications:notifications)
                 }
-                PhoneRetroWindow(title:"Home Screen") {
+                PhoneSettingsSection(title:"Home Screen") {
                     VStack(alignment:.leading,spacing:12) {
-                        Text("Hold an empty part of your Home Screen, choose Edit → Add Widget, then search for Commandore.").font(PhonePalette.font(16))
-                        Text("Choose Agents and a size. Hold the new widget, choose Edit Widget, and select your published Agent list.").font(PhonePalette.font(16))
-                        Text("Keep your publishing Mac and Tailscale running. iOS decides when widgets refresh; check their As of time.").font(PhonePalette.font(14,relativeTo:.caption)).foregroundStyle(PhonePalette.secondary)
+                        Text("Hold an empty part of your Home Screen, choose Edit → Add Widget, then search for Commandore.").font(.body)
+                        Text("Choose Agents and a size. Hold the new widget, choose Edit Widget, to choose a list, sort order, and filter.").font(.body)
+                        Text("Keep your publishing Mac and Tailscale running. iOS decides when widgets refresh; check their As of time.").font(.caption).foregroundStyle(PhonePalette.secondary)
                     }.padding(16)
                 }
-                Text("Commandore Alpha").font(PhonePalette.font(14,relativeTo:.caption)).foregroundStyle(PhonePalette.secondary)
+                Text("Commandore Alpha").font(.caption).foregroundStyle(PhonePalette.secondary)
             }
         }
         .sheet(item:$store.settingsSheet,onDismiss:store.settingsSheetDismissed) {sheet in
@@ -48,6 +59,14 @@ struct PhoneSettingsView:View {
         .confirmationDialog("Unpair this device and clear its saved widget data?",isPresented:$confirmUnpair,titleVisibility:.visible) {Button("Unpair",role:.destructive) {store.unpair()}}
         .alert("Commandore",isPresented:Binding(get:{store.message != nil},set:{if !$0 {store.message=nil}})) {Button("OK") {store.message=nil}} message:{Text(store.message ?? "")}
     }
+    private var retention: Binding<PhoneDoneRetention> {
+        Binding(get: { store.displayPreferences.retention }, set: { value in
+            var preferences = store.displayPreferences
+            preferences.retention = value
+            store.setDisplayPreferences(preferences)
+        })
+    }
+
     private var connectionLabel:String {
         if !store.snapshot.paired {return "Not paired"}
         if store.snapshot.state == .offline {return "Offline · saved snapshot"}
@@ -62,7 +81,7 @@ private struct PhoneNotificationSettings: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        PhoneRetroWindow(title: "Notifications") {
+        PhoneSettingsSection(title: "Notifications") {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 0) {
                     Toggle("Needs You", isOn: setting(.needsYou, enabled: notifications.preferences.needsYou))
@@ -70,21 +89,21 @@ private struct PhoneNotificationSettings: View {
                     Toggle("Done", isOn: setting(.done, enabled: notifications.preferences.done))
                         .frame(minHeight: 44)
                 }
-                .font(PhonePalette.font(16))
+                .font(.body)
                 .tint(PhonePalette.purple)
                 .disabled(notifications.environment == nil || notifications.requestingPermission || notifications.removingBeforeUnpair)
                 Text(statusText)
-                    .font(PhonePalette.font(14, relativeTo: .caption))
+                    .font(.caption)
                     .foregroundStyle(PhonePalette.secondary)
                 switch notifications.status {
                 case .systemPermissionRequired:
                     if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
                         Button("Open Device Settings") { openURL(settingsURL) }
-                            .buttonStyle(PhoneRetroButtonStyle())
+                            .buttonStyle(.bordered)
                     }
                 case .registrationFailed, .syncPending, .removalPending, .deliveryUnavailable:
                     Button("Retry") { Task { await notifications.retry() } }
-                        .buttonStyle(PhoneRetroButtonStyle())
+                        .buttonStyle(.bordered)
                         .disabled(notifications.removingBeforeUnpair)
                 default: EmptyView()
                 }

@@ -1,6 +1,6 @@
 # Commandore Alpha
 
-Your coding-agent fleet, within reach. Native iPhone/iPad app and interactive Home Screen widgets, with a classic Mac-inspired appearance.
+Your coding-agent fleet, within reach. Native iPhone/iPad app and interactive Home Screen widgets, with native light and dark appearances.
 
 <img src="docs/images/commandore-mark-source.png" alt="Commandore: a retro keyboard computer beneath rainbow lines" width="180">
 
@@ -12,7 +12,7 @@ Commandore connects to the independent FleetBridge service on your Mac. It owns 
 
 In Wokintosh Settings → iPhone & iPad, enable publishing and choose the service-owned **Fleet** list or another Agent list. Each list has independent machine/provider/helper/inactive/Done-collapse filters. Existing Commandore pairing and list IDs survive the migration. Keep the publishing Mac awake and signed in, with Tailscale connected.
 
-This remains an **Alpha**, not a finished 1.0 product. The existing presentation stays for this service milestone. Native source-side Music/Calendar readers remain in Wokintosh; compact/native presentation changes, mobile machine/music views, OSC 7501 and in-app conversations are later work.
+This is an **Alpha**. Native source-side Music and Calendar readers live in Wokintosh. Mobile machine/music views and in-app conversations are future work.
 
 ## Build your own
 
@@ -40,9 +40,16 @@ Before installing, the script validates the signed app, widget and notification 
 2. In Wokintosh Settings → iPhone & iPad, enable publishing and choose Fleet or another Agent list. Use the existing private HTTPS/Tailscale Serve setup and show its pairing code.
 3. Open Commandore Settings, choose Scan pairing code, or paste the code. Allow Agent controls on the publisher if you want review/status actions.
 4. Add Commandore → Agents from the Home Screen widget gallery and select the desired published list if prompted.
-5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list. Commandore 1.0.3 Alpha (build 4) can show the agent name and a short verified status while the app is closed. The device decrypts the preview with the existing pairing key. When a preview cannot be decrypted, the generic alert still appears.
+5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list. Commandore can show the agent name and a short verified status while the app is closed. The device decrypts the preview with the existing pairing key. When a preview cannot be decrypted, the generic alert still appears.
 
 Commandore has a different identity from the retired Wokintosh companion, so moving from that old app requires fresh pairing/widgets. Updates within Commandore retain its existing Keychain, App Group, pairing and widget selections.
+
+## Arrange the agent list
+
+- Use **Status**, **Recent**, or **Machine** to sort. **Needs attention** limits the list to Needs You and Blocked.
+- Switch between **Compact** and **Normal** in the app. Home Screen widgets always use single-line rows.
+- By default a widget shares its selected list’s sort and filter in the app. Long-press it and choose **Edit Widget** to set either independently.
+- Set the selected list’s **Keep Done in main list** duration in Commandore Settings. Older unread notices remain in **Earlier Done** until reviewed. **Follow FleetBridge** uses the publisher’s duration.
 
 ## Verify
 
@@ -53,9 +60,9 @@ Use a simulator available in your Xcode installation. Source tests cover widget 
 
 ## Preview gallery
 
-These existing interface previews use fictional sessions. Commandore retains these layouts and provider icons, with the new application name and mark.
+These previews use fictional sessions.
 
-<p><img src="docs/images/ios-app.png" alt="Agent app with fictional sessions" width="250"> <img src="docs/images/ios-widget-large.png" alt="Large Agent widget" width="300"></p>
+<p><img src="docs/images/ios-app.png" alt="Agent app with fictional sessions" width="250"> <img src="docs/images/ios-widget-medium.png" alt="Medium Agent widget in dark mode" width="300"></p>
 
 ![Full-width iPad widget](docs/images/ios-widget-ipad.png)
 

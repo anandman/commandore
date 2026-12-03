@@ -43,4 +43,25 @@ final class PhoneWidgetTests:XCTestCase {
     }
 
 
+    func testWidgetFollowsItsListAndCanOverrideSortAndFilter() throws {
+        let suite = "CommandoreWidgetTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = Date()
+        var feed = PhoneFixtures.feed(at: now)
+        let first = feed.widgets[0]
+        let other = PublishedWidget(id: UUID(), name: "Other", agents: try XCTUnwrap(first.agents))
+        feed.widgets.append(other)
+        let snapshot = PhoneSnapshot(feed: feed, state: .current, lastFetchedAt: now, paired: true)
+        let saved = PhoneAgentPreferences(sort: .machine, filter: .attention, retention: .day1)
+        saved.save(publisher: feed.publisherID, list: other.id, in: defaults)
+        let scoped = AgentWidgetEntry.scopedID(publisher: feed.publisherID, widget: other.id)
+
+        let follows = AgentWidgetEntry.make(snapshot: snapshot, selection: scoped, at: now, defaults: defaults)
+        XCTAssertEqual(follows.preferences, saved)
+        let separate = AgentWidgetEntry.make(snapshot: snapshot, selection: scoped, at: now, sort: .recent, filter: .all, defaults: defaults)
+        XCTAssertEqual(separate.preferences, .init(sort: .recent, filter: .all, retention: .day1))
+        let defaultList = AgentWidgetEntry.make(snapshot: snapshot, selection: nil, at: now, defaults: defaults)
+        XCTAssertEqual(defaultList.preferences, .init())
+    }
 }

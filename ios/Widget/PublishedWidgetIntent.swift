@@ -25,4 +25,28 @@ struct SelectAgentWidgetIntent:WidgetConfigurationIntent {
     static var title:LocalizedStringResource="Agent widget"
     static var description=IntentDescription("Choose an Agent widget published by your Mac.")
     @Parameter(title:"Published widget") var widget:PublishedWidgetEntity?
+    @Parameter(title: "Sort", default: .followApp) var sort: AgentWidgetSort
+    @Parameter(title: "Filter", default: .followApp) var filter: AgentWidgetFilter
+}
+
+enum AgentWidgetSort: String, AppEnum {
+    case followApp, status, recent, machine
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Sort"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .followApp: "Follow App", .status: "Status", .recent: "Recent", .machine: "Machine"
+    ]
+
+    var override: PhoneAgentSort? { PhoneAgentSort(rawValue: rawValue) }
+}
+
+enum AgentWidgetFilter: String, AppEnum {
+    case followApp, all, attention
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Filter"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .followApp: "Follow App", .all: "All agents", .attention: "Needs attention"
+    ]
+
+    var override: PhoneAgentFilter? { PhoneAgentFilter(rawValue: rawValue) }
 }

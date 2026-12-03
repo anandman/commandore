@@ -11,6 +11,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     @Published var selectedWidgetID:UUID? {
         didSet {
             UserDefaults.standard.set(selectedWidgetID?.uuidString,forKey:"selectedPublishedWidget")
+            loadDisplayPreferences()
             updateNotificationContext()
         }
     }
@@ -19,6 +20,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     }
     @Published private(set) var navigationMessage:String?
     @Published private(set) var sessionPanel=PhoneSessionPanel.details
+    @Published private(set) var displayPreferences = PhoneAgentPreferences()
+    @Published var compactRows = true {
+        didSet { if !preview { UserDefaults.standard.set(compactRows, forKey: "compactAgentRows") } }
+    }
     @Published var settingsVisible=false
     @Published var settingsSheet:PhoneSettingsSheet?
     private enum IncomingDestination {case widget(PhoneWidgetRoute),session(PhoneRoute),dashboard}
@@ -64,7 +69,23 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             snapshot=loaded
         } catch {message=error.localizedDescription}
         selectedWidgetID=UserDefaults.standard.string(forKey:"selectedPublishedWidget").flatMap(UUID.init(uuidString:)) ?? snapshot.feed?.widgets.first?.id
+        compactRows = UserDefaults.standard.object(forKey: "compactAgentRows") as? Bool ?? true
+        loadDisplayPreferences()
         updateNotificationContext()
+    }
+    private func loadDisplayPreferences() {
+        guard let publisher = snapshot.feed?.publisherID, let list = selectedWidget?.id else {
+            displayPreferences = .init()
+            return
+        }
+        displayPreferences = .load(publisher: publisher, list: list, from: PhoneAgentPreferences.sharedDefaults)
+    }
+    func setDisplayPreferences(_ preferences: PhoneAgentPreferences) {
+        displayPreferences = preferences
+        if !preview, let publisher = snapshot.feed?.publisherID, let list = selectedWidget?.id {
+            preferences.save(publisher: publisher, list: list, in: PhoneAgentPreferences.sharedDefaults)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
     var selectedWidget:PublishedWidget? {
         snapshot.feed?.widgets.first(where:{$0.id==selectedWidgetID}) ?? snapshot.feed?.widgets.first
@@ -76,7 +97,9 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         if let pending=pendingNavigation,!(value.paired && value.feed.flatMap{pending.route.resolve(in:$0)} != nil) {pendingNavigation=nil}
         if let route=selectedRoute,value.paired,let feed=value.feed,let row=route.resolve(in:feed) {selectedSession=row}
         else {selectedSession=nil}
-        if selectedWidgetID==nil {selectedWidgetID=value.feed?.widgets.first?.id}
+        if let list = value.feed?.widgets.first?.id,
+           value.feed?.widgets.contains(where: { $0.id == selectedWidgetID }) != true { selectedWidgetID = list }
+        loadDisplayPreferences()
         updateNotificationContext()
     }
     private func updateNotificationContext() {
