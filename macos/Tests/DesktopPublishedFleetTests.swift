@@ -68,6 +68,35 @@ import XCTest
         XCTAssertEqual(store.publishedFeed?.publisherID, feed.publisherID)
     }
 
+    func testMacWidgetReviewsThroughItsSelectedPublisherAndRejectsOtherFleets() async throws {
+        let feed = PhoneFixtures.feed(includeControls: true)
+        FleetResponse.data = try feed.encoded()
+        FleetResponse.status = 200
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let exchange = DesktopWidgetExchange(directory: folder)
+        let (defaults, credentials, client) = fixture()
+        let store = DesktopFleetStore(preview: false, defaults: defaults, credentials: credentials,
+                                      publishedClient: client, widgetExchange: exchange)
+        try await store.pair(String(decoding: pairing().encoded(), as: UTF8.self))
+        let list = try XCTUnwrap(exchange.read())
+        XCTAssertEqual(list.publisherID, feed.publisherID)
+        let row = try XCTUnwrap(list.rows.first(where: \.completionPending))
+        let command = try XCTUnwrap(list.review(for: row, at: Date()))
+        try exchange.submit(command)
+        await store.processWidgetRequests()
+        XCTAssertEqual(try exchange.result(for: command.id), true)
+        XCTAssertEqual(FleetResponse.lastRequest?.httpMethod, "POST")
+
+        let different = AgentControlCommand(publisherID: UUID(), widgetID: list.listID, rowID: row.id,
+                                            action: .reviewDone, revision: command.revision)
+        FleetResponse.lastRequest = nil
+        try exchange.submit(different)
+        await store.processWidgetRequests()
+        XCTAssertEqual(try exchange.result(for: different.id), false)
+        XCTAssertNil(FleetResponse.lastRequest)
+    }
+
     private func fixture() -> (UserDefaults, TestFleetCredentials, PhoneFeedClient) {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!

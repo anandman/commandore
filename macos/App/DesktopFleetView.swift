@@ -8,8 +8,7 @@ struct DesktopFleetView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            CommandoreToolbar { header }
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
                 if let agents = store.agents(at: timeline.date) {
                     if let problem = store.localCollectionProblem {
@@ -38,6 +37,8 @@ struct DesktopFleetView: View {
                 }
             }
         }
+        .background(PhonePalette.canvas)
+        .tint(PhonePalette.purple)
         .sheet(item: $panel) { item in
             DesktopSessionPanel(store: store, row: item.row, kind: item.kind)
         }
@@ -48,60 +49,109 @@ struct DesktopFleetView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             if showingEarlier {
                 Button("Agents", systemImage: "chevron.left") { showingEarlier = false }
                 Text("Earlier Done").font(.headline)
             } else {
-                PhoneRainbowMark().frame(width: 26, height: 26)
-                if store.views.count > 1 {
-                    Picker("Agent list", selection: Binding(
-                        get: { store.selectedView?.id },
-                        set: { store.selectView($0) }
-                    )) {
-                        ForEach(store.views) { Text($0.name).tag(Optional($0.id)) }
+                PhoneRainbowMark()
+                    .frame(width: 31, height: 29)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                VStack(alignment: .leading, spacing: 2) {
+                    if store.views.count > 1 {
+                        Menu {
+                            Picker("Agent list", selection: Binding(get: { store.selectedView?.id }, set: store.selectView)) {
+                                ForEach(store.views) { Text($0.name).tag(Optional($0.id)) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(store.selectedView?.name ?? "Agents").font(.headline).lineLimit(1)
+                                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                            }
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .accessibilityLabel("Agent list")
+                    } else {
+                        Text(store.selectedView?.name ?? (store.preview ? "Fleet" : "Agents"))
+                            .font(.headline).lineLimit(1)
                     }
-                    .labelsHidden()
-                    .fixedSize()
-                } else {
-                    Text(store.selectedView?.name ?? "Agents").font(.headline)
+                    Text(store.preview ? "Preview fleet" : store.sourceLabel).font(.caption.monospaced())
+                        .foregroundStyle(PhonePalette.secondary).lineLimit(1)
                 }
-                Text(store.sourceLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Menu {
-                Picker("Sort", selection: preference(\.sort)) {
-                    ForEach(PhoneAgentSort.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Filter", selection: preference(\.filter)) {
-                    ForEach(PhoneAgentFilter.allCases) { Text($0.title).tag($0) }
-                }
-            } label: {
-                Label(store.preferences.sort.title, systemImage: store.preferences.filter == .attention
-                      ? "line.3.horizontal.decrease.circle.fill" : "arrow.up.arrow.down")
+            Spacer(minLength: 4)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { sortMenu(showTitle: true); layoutMenu(showTitle: true) }
+                HStack(spacing: 6) { sortMenu(showTitle: false); layoutMenu(showTitle: false) }
             }
-            .fixedSize().accessibilityLabel("Sort and filter")
-
-            Picker("Layout", selection: Binding(get: { store.compact }, set: store.setCompact)) {
-                Text("Compact").tag(true)
-                Text("Normal").tag(false)
-            }
-            .labelsHidden().fixedSize()
-
             Button {
                 Task { await store.refresh() }
             } label: {
-                Image(systemName: "arrow.clockwise")
+                CommandoreToolbarLabel(symbol: "arrow.clockwise")
             }
+            .buttonStyle(.plain)
             .help("Refresh agents").accessibilityLabel("Refresh agents")
             .disabled(store.refreshing || store.performingAction)
 
             SettingsLink {
-                Image(systemName: "gearshape")
+                CommandoreToolbarLabel(symbol: "gearshape")
             }
+            .buttonStyle(.plain)
             .help("Settings").accessibilityLabel("Settings")
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func sortMenu(showTitle: Bool) -> some View {
+        let filtered = store.preferences.filter == .attention
+        return Menu {
+            Picker("Sort", selection: preference(\.sort)) {
+                ForEach(PhoneAgentSort.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Filter", selection: preference(\.filter)) {
+                ForEach(PhoneAgentFilter.allCases) { Text($0.title).tag($0) }
+            }
+        } label: {
+            if showTitle {
+                Label(store.preferences.sort.title, systemImage: filtered ? "line.3.horizontal.decrease.circle.fill" : "arrow.up.arrow.down")
+            } else {
+                Image(systemName: filtered ? "line.3.horizontal.decrease.circle.fill" : "arrow.up.arrow.down")
+            }
+        }
+        .menuStyle(.borderlessButton).menuIndicator(showTitle ? .visible : .hidden)
+        .tint(filtered ? PhonePalette.attention : .primary)
+        .padding(.horizontal, showTitle ? 8 : 0)
+        .frame(minWidth: 30, minHeight: 30)
+        .commandoreControlPlate()
+        .accessibilityLabel("Sort and filter")
+        .accessibilityValue(store.preferences.sort.title + ", " + store.preferences.filter.title)
+        .help("Sort and filter")
+        .fixedSize()
+    }
+
+    private func layoutMenu(showTitle: Bool) -> some View {
+        Menu {
+            Picker("Layout", selection: Binding(get: { store.compact }, set: store.setCompact)) {
+                Text("Compact").tag(true)
+                Text("Normal").tag(false)
+            }
+        } label: {
+            if showTitle {
+                Label(store.compact ? "Compact" : "Normal", systemImage: store.compact ? "list.bullet" : "list.bullet.rectangle")
+            } else {
+                Image(systemName: store.compact ? "list.bullet" : "list.bullet.rectangle")
+            }
+        }
+        .menuStyle(.borderlessButton).menuIndicator(showTitle ? .visible : .hidden)
+        .tint(.primary)
+        .padding(.horizontal, showTitle ? 8 : 0)
+        .frame(minWidth: 30, minHeight: 30)
+        .commandoreControlPlate()
+        .accessibilityLabel("Layout")
+        .accessibilityValue(store.compact ? "Compact" : "Normal")
+        .help("Layout")
+        .fixedSize()
     }
 
     private func preference<Value>(_ keyPath: WritableKeyPath<PhoneAgentPreferences, Value>) -> Binding<Value> {
@@ -114,9 +164,6 @@ struct DesktopFleetView: View {
         let rows = showingEarlier ? presentation.earlierRows : presentation.rows
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if store.preview {
-                    Text("Sample data").font(.caption).foregroundStyle(.secondary).padding(16)
-                }
                 if let message = store.message {
                     Text(message).font(.callout).foregroundStyle(PhonePalette.attention).padding(16)
                 }
@@ -139,6 +186,8 @@ struct DesktopFleetView: View {
                     }
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
             .frame(maxWidth: 940)
             .frame(maxWidth: .infinity)
         }
@@ -176,9 +225,10 @@ struct DesktopFleetView: View {
         let prefix = offline ? "Offline · " : (stale ? "Stale · " : "")
         let time = agents.asOf.map { "As of " + $0.formatted(date: .omitted, time: .shortened) } ?? "Waiting for data"
         return VStack(spacing: 0) {
-            Divider()
+            Rectangle().fill(PhonePalette.rule).frame(height: 1).accessibilityHidden(true)
             HStack(spacing: 10) {
-                Text(prefix + time).foregroundStyle(offline || stale ? PhonePalette.attention : .secondary)
+                Text(prefix + time).font(.caption.monospacedDigit())
+                    .foregroundStyle(offline || stale ? PhonePalette.attention : PhonePalette.secondary)
                 Spacer(minLength: 0)
                 if showingEarlier && !presentation.earlierRows.isEmpty,
                    Set(presentation.earlierRows.map(\.id)) == Set((agents.earlierRows ?? []).map(\.id)),

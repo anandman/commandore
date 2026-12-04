@@ -1,14 +1,28 @@
+import AppKit
+import FleetBridgeCore
 import SwiftUI
 
 @main struct CommandoreMacApp: App {
-    @StateObject private var store = DesktopFleetStore(preview: CommandLine.arguments.contains("--preview"))
+    @NSApplicationDelegateAdaptor(CommandoreDesktopDelegate.self) private var appDelegate
+    @StateObject private var store: DesktopFleetStore
     @AppStorage("showMenuBarShortcut") private var showMenuBarShortcut = false
+
+    init() {
+        let preview = CommandLine.arguments.contains("--preview")
+        let notifications = preview ? nil : DesktopAgentNotifications.live()
+        _store = StateObject(wrappedValue: DesktopFleetStore(
+            preview: preview,
+            notifications: notifications,
+            widgetExchange: preview ? nil : .live()
+        ))
+    }
 
     var body: some Scene {
         Window("Commandore", id: "fleet") {
             DesktopFleetView(store: store)
                 .frame(minWidth: 400, minHeight: 350)
-                .task { await store.poll() }
+                .onAppear { store.startMonitoring() }
+                .onOpenURL { url in Task { await store.handleLink(url) } }
         }
         .defaultSize(width: 620, height: 600)
         .commands {
@@ -26,13 +40,54 @@ import SwiftUI
                     .tabItem { Label("Machines", systemImage: "desktopcomputer") }
                 DesktopSettingsView(store: store)
                     .tabItem { Label("Agents", systemImage: "list.bullet") }
+                if let notifications = store.notifications {
+                    DesktopNotificationSettings(notifications: notifications)
+                        .tabItem { Label("Notifications", systemImage: "bell") }
+                }
             }
             .frame(width: 540, height: 500)
+            .tint(PhonePalette.purple)
         }
 
         MenuBarExtra("Commandore", systemImage: "waveform.path.ecg", isInserted: $showMenuBarShortcut) {
             DesktopMenu()
         }
+    }
+}
+
+private final class CommandoreDesktopDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+private struct DesktopNotificationSettings: View {
+    @ObservedObject var notifications: DesktopAgentNotifications
+
+    var body: some View {
+        Form {
+            Section("Agent alerts") {
+                Toggle("Needs You", isOn: preference(.needsYou))
+                Toggle("Done", isOn: preference(.done))
+                Text("Commandore shows alerts from the selected list while the app is running, even with its window closed.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .disabled(notifications.requestingPermission)
+            if notifications.permissionRequired {
+                Text("Allow Commandore alerts in System Settings → Notifications.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let error = notifications.errorMessage {
+                Text(error).font(.caption).foregroundStyle(PhonePalette.attention)
+            }
+        }
+        .formStyle(.grouped)
+        .task { await notifications.refreshPermission() }
+    }
+
+    private func preference(_ kind: AgentAlertKind) -> Binding<Bool> {
+        Binding(
+            get: { kind == .needsYou ? notifications.preferences.needsYou : notifications.preferences.done },
+            set: { value in Task { await notifications.set(kind, enabled: value) } }
+        )
     }
 }
 
@@ -58,14 +113,10 @@ private struct DesktopSettingsView: View {
                     Text("Native app").tag(DesktopOpenPreference.native)
                     Text("Rex when available").tag(DesktopOpenPreference.rex)
                 }
-                .disabled(store.source == .published)
-                if store.source == .published {
-                    Text("Published fleets open sessions in their provider apps.")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else if preference == .rex {
+                if preference == .rex {
                     TextField("Rex client label", text: $clientLabel,
                               prompt: Text(Host.current().localizedName ?? "This Mac"))
-                    Text("Enable Remote Control in Rex on this Mac. When a pane is unavailable, Commandore opens the provider app.")
+                    Text("Enable Remote Control in Rex on this Mac. For a published fleet, connect Rex to the session’s machine first. When the pane is unavailable, Commandore opens the provider app.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

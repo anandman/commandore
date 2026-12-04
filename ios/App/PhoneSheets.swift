@@ -10,7 +10,7 @@ struct PhoneModal<Content:View>:View {
             ScrollView {
                 content().frame(maxWidth: 900).padding(16).frame(maxWidth: .infinity)
             }
-            .background(PhonePalette.grouped.ignoresSafeArea())
+            .background(PhonePalette.canvas.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -31,7 +31,11 @@ struct PhoneSettingsSection<Content: View>: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .background(PhonePalette.paper, in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12).strokeBorder(PhonePalette.rule, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
     }
 }
 

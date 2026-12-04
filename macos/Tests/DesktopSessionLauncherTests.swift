@@ -44,6 +44,34 @@ final class DesktopSessionLauncherTests: XCTestCase {
         XCTAssertEqual(calls, ["rex", "codex://threads/fixture", "https://fixture.example/session"])
     }
 
+    @MainActor func testPairedFleetCanUseRexWithoutALocalInventory() async {
+        let hostID = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
+        let row = fixture(hostID: hostID.uuidString)
+        let launcher = DesktopSessionLauncher(
+            openRex: { target, source, label in
+                XCTAssertEqual(target.id, row.id)
+                XCTAssertEqual(source, .paired(hostID))
+                XCTAssertEqual(label, "Fixture Mac")
+                return true
+            },
+            openURL: { _ in XCTFail("A successful Rex route should be final"); return false },
+            openApp: { _ in XCTFail("A successful Rex route should be final"); return false }
+        )
+        let result = await launcher.open(row, prefer: .rex, snapshot: nil, paired: true, clientLabel: "Fixture Mac")
+        XCTAssertEqual(result, .rex)
+    }
+
+    @MainActor func testPairedFleetWithUnverifiedHostIdentityFallsBackToTheProvider() async {
+        let launcher = DesktopSessionLauncher(
+            openRex: { _, _, _ in XCTFail("A hostname cannot identify a collector"); return false },
+            openURL: { $0.absoluteString == "codex://threads/fixture" },
+            openApp: { _ in XCTFail("The session link should succeed"); return false }
+        )
+        let row = fixture(primary: "codex://threads/fixture", hostID: "ssh://fixture.example")
+        let result = await launcher.open(row, prefer: .rex, snapshot: nil, paired: true, clientLabel: "")
+        XCTAssertEqual(result, .nativeFallback)
+    }
+
     @MainActor func testNativeWithNoExactLinkDoesNotGuessASessionURL() async {
         let launcher = DesktopSessionLauncher(
             openRex: { _, _, _ in XCTFail("Native should bypass Rex"); return false },
@@ -85,13 +113,13 @@ final class DesktopSessionLauncherTests: XCTestCase {
     }
 
     private func fixture(primary: String? = nil, fallback: String? = nil, helper: Bool = false,
-                         connected: Bool = true) -> PublishedAgentRow {
+                         connected: Bool = true, hostID: String = "fixture") -> PublishedAgentRow {
         let session = AgentSession(id: "00000000-0000-4000-8000-000000000001", provider: "codex",
                                    title: "Fixture", project: "Example", state: .working, updatedAt: Date(),
                                    isHelper: helper, openURLs: .init(macOS: primary.map {
             SessionOpenTarget(primary: $0, fallback: fallback)
         }, iOS: .init(primary: "codex://threads/mobile-fixture")))
-        return PublishedAgentRow(row: SessionRow(hostID: "fixture", hostName: "Fixture Mac",
+        return PublishedAgentRow(row: SessionRow(hostID: hostID, hostName: "Fixture Mac",
                                                   session: session, connected: connected), observedAt: Date())
     }
 

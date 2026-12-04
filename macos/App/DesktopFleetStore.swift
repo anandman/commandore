@@ -1,6 +1,7 @@
 import Combine
 import FleetBridgeCore
 import Foundation
+import WidgetKit
 
 enum DesktopFleetSource: String {
     case local, published
@@ -31,6 +32,11 @@ struct DesktopAgentList: Identifiable {
     @Published var message: String?
 
     let preview: Bool
+    let notifications: DesktopAgentNotifications?
+    private let widgetExchange: DesktopWidgetExchange?
+    private var monitor: Task<Void, Never>?
+    private var widgetObserver: (any DispatchSourceFileSystemObject)?
+    private var checkingWidgetRequests = false
     private let defaults: UserDefaults
     private let service: DesktopFleetService
     private let launcher = DesktopSessionLauncher.live
@@ -41,12 +47,15 @@ struct DesktopAgentList: Identifiable {
 
     init(preview: Bool, defaults: UserDefaults = .standard,
          credentials: any DesktopFleetCredentials = KeychainDesktopFleetCredentials(),
-         publishedClient: PhoneFeedClient = PhoneFeedClient(), service: DesktopFleetService? = nil) {
+         publishedClient: PhoneFeedClient = PhoneFeedClient(), service: DesktopFleetService? = nil,
+         notifications: DesktopAgentNotifications? = nil, widgetExchange: DesktopWidgetExchange? = nil) {
         self.preview = preview
         self.defaults = defaults
         self.credentials = credentials
         self.publishedClient = publishedClient
         self.service = service ?? DesktopFleetService()
+        self.notifications = notifications
+        self.widgetExchange = widgetExchange
         let selectedSource = defaults.string(forKey: "fleetSource").flatMap(DesktopFleetSource.init(rawValue:)) ?? .local
         source = selectedSource
         viewID = defaults.string(forKey: selectedSource.selectionKey).flatMap(UUID.init(uuidString:))
@@ -59,6 +68,11 @@ struct DesktopAgentList: Identifiable {
                 if selectedSource == .published { connectionError = error.localizedDescription }
             }
         }
+    }
+
+    deinit {
+        monitor?.cancel()
+        widgetObserver?.cancel()
     }
 
     var views: [DesktopAgentList] {
@@ -84,7 +98,7 @@ struct DesktopAgentList: Identifiable {
     var localCollectionProblem: String? { snapshot?.state.feeds["local"]?.error }
     var localConfiguration: FleetBridgeConfiguration? { snapshot?.state.configuration }
     var controlsBusy: Bool { preview || offline || refreshing || performingAction || editingMachines || connecting }
-    var canSwitchFleet: Bool { !preview && !performingAction && !editingMachines && !connecting }
+    var canSwitchFleet: Bool { !preview && !performingAction && !editingMachines && !connecting && openingID == nil }
 
     private var publisherID: UUID? {
         source == .local ? snapshot?.state.configuration.publishing.publisherID : publishedFeed?.publisherID
@@ -99,6 +113,8 @@ struct DesktopAgentList: Identifiable {
         viewID = id
         defaults.set(id?.uuidString, forKey: source.selectionKey)
         reloadPreferences()
+        notifications?.reset()
+        publishWidgetSnapshot()
     }
 
     func selectSource(_ next: DesktopFleetSource) {
@@ -153,6 +169,7 @@ struct DesktopAgentList: Identifiable {
         if let publisherID, let selectedView {
             preferences.save(publisher: publisherID, list: selectedView.id, in: defaults)
         }
+        publishWidgetSnapshot()
     }
 
     func agents(at now: Date) -> PublishedAgents? {
@@ -189,10 +206,112 @@ struct DesktopAgentList: Identifiable {
         }
     }
 
-    func poll() async {
-        while !Task.isCancelled {
-            await refresh()
-            do { try await Task.sleep(for: .seconds(5)) } catch { break }
+    func startMonitoring() {
+        guard !preview, monitor == nil else { return }
+        notifications?.connect { [weak self] route in
+            Task { await self?.openNotification(route) }
+        }
+        widgetObserver = try? widgetExchange?.watchRequests { [weak self] in
+            Task { await self?.processWidgetRequests() }
+        }
+        monitor = Task { [weak self] in
+            await self?.notifications?.refreshPermission()
+            while self != nil && !Task.isCancelled {
+                await self?.processWidgetRequests()
+                await self?.refresh()
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            }
+        }
+    }
+
+    func handleLink(_ url: URL) async {
+        guard !preview, let link = DesktopAgentLink(url: url) else { return }
+        await waitForFleet()
+        guard link.publisherID == publisherID else { return }
+        await openRow(id: link.rowID, listID: link.listID)
+    }
+
+    private func waitForFleet() async {
+        if !refreshing { await refresh() }
+        for _ in 0..<100 where refreshing {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    private func openRow(id: String, listID: UUID) async {
+        guard views.contains(where: { $0.id == listID }) else { return }
+        if selectedView?.id != listID { selectView(listID) }
+        guard let agents = agents(at: Date()),
+              let row = (agents.rows + (agents.earlierRows ?? [])).first(where: { $0.id == id }) else { return }
+        if await open(row) == .unavailable { message = "This session has no available link." }
+    }
+
+    private func openNotification(_ route: DesktopAgentNotifications.Route) async {
+        await waitForFleet()
+        guard let current = notificationContext, current.source == route.context.source,
+              current.fleetID == route.context.fleetID else { return }
+        await openRow(id: route.rowID, listID: route.context.listID)
+    }
+
+    private var notificationContext: DesktopAgentNotifications.Context? {
+        guard let selectedView, let fleetID = publisherID else { return nil }
+        return .init(source: source, fleetID: fleetID, listID: selectedView.id)
+    }
+
+    private func observeNotifications() {
+        guard let notifications, let context = notificationContext, !offline else { return }
+        let now = Date()
+        if source == .local, let snapshot, let localView {
+            let sources = Dictionary(grouping: snapshot.state.feeds.values.compactMap { feed in
+                feed.connected ? feed.snapshot : nil
+            }, by: { $0.host.id })
+            let observed = sources.compactMapValues { $0.count == 1 ? $0.first?.generatedAt : nil }
+            let rows = snapshot.rows(for: localView, at: now).map {
+                DesktopAgentNotifications.Row(row: $0, sourceObservedAt: observed[$0.hostID])
+            }
+            notifications.observe(context: context, rows: rows, sourceObservations: observed, at: now)
+        } else if let agents = agents(at: now) {
+            let rows = (agents.rows + (agents.earlierRows ?? [])).map(DesktopAgentNotifications.Row.init(row:))
+            notifications.observe(context: context, rows: rows, at: now)
+        }
+    }
+
+    private func publishWidgetSnapshot() {
+        guard let exchange = widgetExchange, !preview else { return }
+        let old = try? exchange.read()
+        let value: DesktopWidgetSnapshot?
+        let now = Date()
+        if let publisherID, let selectedView, let agents = agents(at: now) {
+            let view = PhoneAgentPresentation(agents, preferences: preferences, at: now)
+            value = DesktopWidgetSnapshot(publisherID: publisherID, listID: selectedView.id, name: selectedView.name,
+                                          rows: Array(view.rows.prefix(12)), totalCount: view.totalCount,
+                                          observedAt: agents.asOf, cachedAt: now,
+                                          offline: offline)
+        } else {
+            value = nil
+        }
+        do {
+            try exchange.write(value)
+            let changed = old.map { previous in value.map { !previous.hasSamePresentation(as: $0) } ?? true } ?? (value != nil)
+            if changed { WidgetCenter.shared.reloadTimelines(ofKind: DesktopWidgetExchange.kind) }
+        } catch {
+            // An unavailable app group must not interrupt the Fleet window.
+        }
+    }
+
+    func processWidgetRequests() async {
+        guard let exchange = widgetExchange, !checkingWidgetRequests, !controlsBusy else { return }
+        checkingWidgetRequests = true
+        defer { checkingWidgetRequests = false }
+        guard let receipts = try? exchange.pending(at: Date()) else { return }
+        exchange.removeExpiredResponses(at: Date())
+        for receipt in receipts {
+            guard Date().timeIntervalSince(receipt.issuedAt) < 12 else {
+                try? exchange.complete(receipt.id, success: false)
+                continue
+            }
+            let success = await perform(receipt)
+            try? exchange.complete(receipt.id, success: success)
         }
     }
 
@@ -232,8 +351,9 @@ struct DesktopAgentList: Identifiable {
         return command
     }
 
-    func perform(_ receipt: AgentControlCommand) async {
-        guard !controlsBusy, publisherID == receipt.publisherID, selectedView?.id == receipt.widgetID else { return }
+    @discardableResult
+    func perform(_ receipt: AgentControlCommand) async -> Bool {
+        guard !controlsBusy, publisherID == receipt.publisherID, selectedView?.id == receipt.widgetID else { return false }
         performingAction = true
         defer { performingAction = false }
         var command = receipt
@@ -249,6 +369,7 @@ struct DesktopAgentList: Identifiable {
                 apply(try await client.perform(command, view: localView))
             }
             message = nil
+            return true
         } catch {
             message = error.localizedDescription
             if source == .published {
@@ -261,6 +382,7 @@ struct DesktopAgentList: Identifiable {
             } else {
                 markOffline(error)
             }
+            return false
         }
     }
 
@@ -268,11 +390,12 @@ struct DesktopAgentList: Identifiable {
         guard !preview, openingID == nil else { return .unavailable }
         openingID = row.id
         defer { openingID = nil }
-        let preferredRoute = defaults.string(forKey: "openSessionsIn").flatMap(DesktopOpenPreference.init(rawValue:)) ?? .native
-        let preference: DesktopOpenPreference = source == .local ? preferredRoute : .native
+        let preference = defaults.string(forKey: "openSessionsIn").flatMap(DesktopOpenPreference.init(rawValue:)) ?? .native
         let clientLabel = defaults.string(forKey: "rexClientLabel")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         message = nil
-        let result = await launcher.open(row, prefer: preference, snapshot: offline ? nil : snapshot, clientLabel: clientLabel)
+        let result = await launcher.open(row, prefer: preference, snapshot: offline ? nil : snapshot,
+                                         paired: source == .published && publishedFeed != nil && !offline,
+                                         clientLabel: clientLabel)
         if result == .nativeFallback { message = "Opened in the provider app. No Rex pane could be opened." }
         return result
     }
@@ -295,9 +418,14 @@ struct DesktopAgentList: Identifiable {
         offline = false
         connectionError = nil
         message = nil
+        notifications?.reset()
+        publishWidgetSnapshot()
     }
 
     private func apply(_ value: FleetBridgeSnapshot) {
+        if let prior = snapshot, (prior.authorityID ?? prior.epoch) != (value.authorityID ?? value.epoch) {
+            notifications?.reset()
+        }
         let previousPublisher = publisherID
         let previousViewID = selectedView?.id
         snapshot = value
@@ -315,6 +443,8 @@ struct DesktopAgentList: Identifiable {
         offline = false
         connectionError = nil
         if previousPublisher != publisherID || previousViewID != selectedView?.id { reloadPreferences() }
+        observeNotifications()
+        publishWidgetSnapshot()
     }
 
     private func markOffline(_ error: Error) {
@@ -325,6 +455,8 @@ struct DesktopAgentList: Identifiable {
         } else {
             connectionError = error.localizedDescription
         }
+        notifications?.reset()
+        publishWidgetSnapshot()
     }
 
     private func reloadPreferences() {

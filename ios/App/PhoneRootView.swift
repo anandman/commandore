@@ -6,11 +6,15 @@ struct PhoneRootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            CommandoreToolbar {
+                VStack(spacing: 0) {
+                    header
+                    if store.snapshot.paired, store.selectedWidget?.agents != nil {
+                        controls
+                    }
+                }
+            }
             if store.snapshot.paired, let agents = store.selectedWidget?.agents {
-                controls
-                Divider()
                 TimelineView(.periodic(from: .now, by: 30)) { timeline in
                     agentList(agents, at: timeline.date)
                 }
@@ -18,7 +22,8 @@ struct PhoneRootView: View {
                 emptyState
             }
         }
-        .background(PhonePalette.paper.ignoresSafeArea())
+        .background(PhonePalette.canvas.ignoresSafeArea())
+        .tint(PhonePalette.purple)
         .sheet(isPresented: $store.settingsVisible, onDismiss: store.settingsDismissed) { PhoneSettingsView(store: store) }
         .sheet(item: Binding(get: { store.earlierSelection == nil ? store.selectedSession : nil },
                              set: { store.selectedSession = $0 }), onDismiss: store.sessionDetailsDismissed) { row in
@@ -36,45 +41,45 @@ struct PhoneRootView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            PhoneRainbowMark().frame(width: 31, height: 29)
-            Text("Commandore").font(.title2.bold()).lineLimit(1)
-            Text("Alpha").font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            PhoneRainbowMark()
+                .frame(width: 31, height: 29)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+            Text("Commandore").font(.title2.weight(.bold)).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if store.refreshing || store.performingAction {
                 ProgressView().frame(width: 44, height: 44)
             } else {
                 Button { Task { await store.refresh(acknowledgingActionError: true) } } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                    CommandoreToolbarLabel(symbol: "arrow.clockwise")
                 }
                 .buttonStyle(.plain).accessibilityLabel("Refresh")
             }
             Button { store.settingsVisible = true } label: {
-                Image(systemName: "gearshape").frame(width: 44, height: 44)
+                CommandoreToolbarLabel(symbol: "gearshape")
             }
             .buttonStyle(.plain).accessibilityLabel("Settings")
         }
-        .padding(.leading, 16).padding(.trailing, 6)
+        .padding(.leading, 16).padding(.trailing, 10)
         .padding(.vertical, 3)
-        .frame(maxWidth: 940)
     }
 
     private var controls: some View {
         ViewThatFits(in: .horizontal) {
-            HStack {
+            HStack(spacing: 8) {
                 listPicker
-                Spacer(minLength: 12)
+                Spacer(minLength: 4)
                 sortPicker
                 densityPicker
             }
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 0) {
                 listPicker
-                HStack { sortPicker; densityPicker }
+                HStack(spacing: 8) { sortPicker; densityPicker }
             }
         }
-        .font(.subheadline)
-        .padding(.horizontal, 16).padding(.vertical, 4)
-        .frame(maxWidth: 940)
+        .padding(.leading, 16).padding(.trailing, 12)
+        .padding(.bottom, 3)
     }
 
     @ViewBuilder private var listPicker: some View {
@@ -84,13 +89,29 @@ struct PhoneRootView: View {
                     ForEach(widgets) { Text($0.name).tag(Optional($0.id)) }
                 }
             } label: {
-                menuLabel(store.selectedWidget?.name ?? "Agents")
+                listTitle(choosable: true)
             }
             .accessibilityLabel("Agent list")
             .accessibilityValue(store.selectedWidget?.name ?? "Agents")
         } else {
-            Text(store.selectedWidget?.name ?? "Agents").fontWeight(.semibold).lineLimit(1).frame(minHeight: 36)
+            listTitle(choosable: false)
         }
+    }
+
+    private func listTitle(choosable: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                Text(store.selectedWidget?.name ?? "Agents").font(.headline).lineLimit(1)
+                if choosable { Image(systemName: "chevron.down").font(.caption2.weight(.semibold)) }
+            }
+            if let publisher = store.snapshot.feed?.publisherName, !publisher.isEmpty {
+                Text(publisher).font(.caption.monospaced()).foregroundStyle(PhonePalette.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(.primary)
+        .frame(minHeight: 40, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private var sortPicker: some View {
@@ -102,7 +123,11 @@ struct PhoneRootView: View {
                 ForEach(PhoneAgentFilter.allCases) { Text($0.title).tag($0) }
             }
         } label: {
-            menuLabel(store.displayPreferences.sort.title, filtered: store.displayPreferences.filter == .attention)
+            CommandoreToolbarLabel(
+                symbol: store.displayPreferences.filter == .attention ? "line.3.horizontal.decrease.circle.fill" : "arrow.up.arrow.down",
+                title: store.displayPreferences.sort.title, menu: true,
+                foreground: store.displayPreferences.filter == .attention ? PhonePalette.attention : .primary
+            )
         }
         .accessibilityLabel("Sort and filter")
         .accessibilityValue(store.displayPreferences.sort.title + ", " + store.displayPreferences.filter.title)
@@ -115,20 +140,11 @@ struct PhoneRootView: View {
                 Text("Normal").tag(false)
             }
         } label: {
-            menuLabel(store.compactRows ? "Compact" : "Normal")
+            CommandoreToolbarLabel(symbol: store.compactRows ? "list.bullet" : "list.bullet.rectangle",
+                                    title: store.compactRows ? "Compact" : "Normal", menu: true)
         }
         .accessibilityLabel("Layout")
         .accessibilityValue(store.compactRows ? "Compact" : "Normal")
-    }
-
-    private func menuLabel(_ text: String, filtered: Bool = false) -> some View {
-        HStack(spacing: 5) {
-            if filtered { Image(systemName: "line.3.horizontal.decrease.circle.fill").foregroundStyle(PhonePalette.attention) }
-            Text(text).lineLimit(1)
-            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-        }
-        .frame(minHeight: 36)
-        .foregroundStyle(.primary)
     }
 
     private func preference<Value>(_ keyPath: WritableKeyPath<PhoneAgentPreferences, Value>) -> Binding<Value> {
@@ -143,10 +159,6 @@ struct PhoneRootView: View {
         let presentation = PhoneAgentPresentation(agents, preferences: store.displayPreferences, at: now)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if store.preview {
-                    Text("Sample data").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 16).padding(.top, 8)
-                }
                 if let note = store.snapshot.actionMessage {
                     Text(note).font(.callout).foregroundStyle(PhonePalette.attention).padding(16)
                 }
@@ -161,6 +173,8 @@ struct PhoneRootView: View {
                     Text("\(presentation.hiddenCount) more on your Mac").font(.caption).foregroundStyle(.secondary).padding(16)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
             .frame(maxWidth: 940)
             .frame(maxWidth: .infinity)
         }
@@ -178,9 +192,11 @@ struct PhoneRootView: View {
             "As of " + $0.formatted(date: Calendar.current.isDate($0, inSameDayAs: now) ? .omitted : .abbreviated, time: .shortened)
         } ?? "Waiting for data"
         return VStack(spacing: 0) {
-            Divider()
+            Rectangle().fill(PhonePalette.rule).frame(height: 1).accessibilityHidden(true)
             HStack(spacing: 8) {
-                Text(prefix + time).foregroundStyle(offline || stale ? PhonePalette.attention : .secondary)
+                Text(prefix + time)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(offline || stale ? PhonePalette.attention : PhonePalette.secondary)
                 Spacer(minLength: 0)
                 if let review = store.controlCommand(.reviewAllDone), store.displayPreferences.filter != .attention {
                     Menu {
@@ -202,6 +218,7 @@ struct PhoneRootView: View {
             .frame(minHeight: 40)
             .padding(.horizontal, 16)
             .frame(maxWidth: 940)
+            .frame(maxWidth: .infinity)
         }
         .background(PhonePalette.paper)
     }
