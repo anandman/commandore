@@ -34,6 +34,7 @@ architectures=$(lipo -archs "$app/Contents/MacOS/Commandore")
 [[ "$architectures" == "arm64 x86_64" || "$architectures" == "x86_64 arm64" ]]
 test -s "$app/Contents/Resources/Commandore.icns"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
+"$root/script/stage_fleetbridge.sh" "$app" "$build_dir" release "$COMMANDORE_MAC_SIGNING_IDENTITY"
 
 notarize() {
     local artifact="$1" report="$2"

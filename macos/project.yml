@@ -40,14 +40,15 @@ targets:
       base:
         PRODUCT_NAME: Commandore
         PRODUCT_BUNDLE_IDENTIFIER: dev.commandore.macos
-        MARKETING_VERSION: '1.0.0'
-        CURRENT_PROJECT_VERSION: '1'
+        MARKETING_VERSION: '1.0.1'
+        CURRENT_PROJECT_VERSION: '2'
   CommandoreMacTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - Tests
       - App/DesktopSessionLauncher.swift
+      - App/DesktopFleetService.swift
       - App/DesktopRexLauncher.swift
     dependencies:
       - package: FleetBridge
