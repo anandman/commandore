@@ -10,3 +10,4 @@ xcuserdata/
 DerivedData/
 .env
 ios/*.xcodeproj/
+macos/*.xcodeproj/

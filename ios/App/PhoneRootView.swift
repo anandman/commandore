@@ -150,23 +150,8 @@ struct PhoneRootView: View {
                 if let note = store.snapshot.actionMessage {
                     Text(note).font(.callout).foregroundStyle(PhonePalette.attention).padding(16)
                 }
-                ForEach(presentation.sections) { section in
-                    Section {
-                        ForEach(section.rows) { row in
-                            VStack(spacing: 0) {
-                                PhoneSessionRow(store: store, row: row, compact: store.compactRows,
-                                                showStatus: section.status == nil, at: now)
-                                Divider().padding(.horizontal, 16)
-                            }
-                            // Rebuild the row's controls when its status or review action changes.
-                            .id(SessionAppearance(id: row.id, status: PhoneAgentStatus(row),
-                                                  canReview: row.controls?.allowed.contains(.reviewDone) == true))
-                        }
-                    } header: {
-                        if let title = section.title {
-                            sectionHeading(title, count: section.rows.count, status: section.status)
-                        }
-                    }
+                AgentListSections(sections: presentation.sections) { row, showStatus in
+                    PhoneSessionRow(store: store, row: row, compact: store.compactRows, showStatus: showStatus, at: now)
                 }
                 if presentation.rows.isEmpty {
                     Text(store.displayPreferences.filter == .attention ? "No agents need attention" : "No active sessions")
@@ -183,21 +168,6 @@ struct PhoneRootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             footer(agents, presentation: presentation, at: now)
         }
-    }
-
-    private func sectionHeading(_ title: String, count: Int, status: PhoneAgentStatus?) -> some View {
-        HStack {
-            Text("\(title) \(count)")
-                .foregroundStyle(status?.color ?? .primary)
-            Spacer(minLength: 8)
-            if let status {
-                PhoneStatusIcon(status: status).accessibilityHidden(true).frame(width: 44)
-            }
-        }
-        .font(.subheadline.weight(.semibold))
-        .padding(.leading, 16).padding(.trailing, 6)
-        .padding(.top, 12).padding(.bottom, 4)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private func footer(_ agents: PublishedAgents, presentation: PhoneAgentPresentation, at now: Date) -> some View {
@@ -248,10 +218,4 @@ struct PhoneRootView: View {
         }
         .frame(maxHeight: .infinity)
     }
-}
-
-private struct SessionAppearance: Hashable {
-    let id: String
-    let status: PhoneAgentStatus
-    let canReview: Bool
 }

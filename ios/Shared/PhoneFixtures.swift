@@ -1,7 +1,7 @@
 import Foundation
 import FleetBridgeCore
 
-#if DEBUG
+#if DEBUG && os(iOS)
 private final class PreviewPhoneCredentials:PhoneCredentialStore,@unchecked Sendable {
     var pairing:PhonePairing?
     func load()throws->PhonePairing? {pairing}
@@ -10,7 +10,7 @@ private final class PreviewPhoneCredentials:PhoneCredentialStore,@unchecked Send
 }
 #endif
 enum PhoneFixtures {
-    #if DEBUG
+    #if DEBUG && os(iOS)
     static func repository()throws->PhoneRepository {
         let cache=PhoneSnapshotCache(directory:FileManager.default.temporaryDirectory.appendingPathComponent("commandore-sample-data"))
         let credentials=PreviewPhoneCredentials()
