@@ -44,11 +44,14 @@ struct PhoneAgentPreferences: Codable, Equatable {
     var filter: PhoneAgentFilter = .all
     var retention: PhoneDoneRetention = .publisher
 
+#if os(iOS)
     static var sharedDefaults: UserDefaults {
         guard let group = try? PhoneRepository.appGroupIdentifier(in: Bundle.main.infoDictionary),
               let defaults = UserDefaults(suiteName: group) else { return .standard }
         return defaults
     }
+
+#endif
 
     static func load(publisher: UUID, list: UUID, from defaults: UserDefaults) -> Self {
         guard let data = defaults.data(forKey: storageKey(publisher: publisher, list: list)),

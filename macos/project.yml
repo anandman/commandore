@@ -1,0 +1,74 @@
+name: CommandoreMac
+options:
+  minimumXcodeGenVersion: 2.46.0
+  deploymentTarget:
+    macOS: '14.0'
+packages:
+  FleetBridge:
+    url: https://github.com/anandman/fleetbridge.git
+    revision: 5e73935805dbf5cc2269ead55db7d8cf7212ede1
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  CommandoreMac:
+    type: application
+    platform: macOS
+    sources:
+      - App
+      - ../ios/Shared/AgentListSections.swift
+      - ../ios/Shared/AgentSessionRow.swift
+      - ../ios/Shared/PhoneFixtures.swift
+      - ../ios/Shared/PhoneAgentPresentation.swift
+      - ../ios/Shared/PhoneAgentRowView.swift
+      - ../ios/Shared/PhoneChrome.swift
+      - ../ios/Shared/ProviderAssets.xcassets
+    dependencies:
+      - package: FleetBridge
+        product: FleetBridgeCore
+      - package: FleetBridge
+        product: FleetBridgeMacTransport
+      - package: FleetBridge
+        product: FleetBridgeHosting
+    info:
+      path: Info.plist
+      properties:
+        CFBundleIconFile: Commandore.icns
+        LSApplicationCategoryType: public.app-category.developer-tools
+    settings:
+      base:
+        PRODUCT_NAME: Commandore
+        PRODUCT_BUNDLE_IDENTIFIER: dev.commandore.macos
+        MARKETING_VERSION: '1.0.0'
+        CURRENT_PROJECT_VERSION: '1'
+  CommandoreMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests
+      - App/DesktopSessionLauncher.swift
+      - App/DesktopRexLauncher.swift
+    dependencies:
+      - package: FleetBridge
+        product: FleetBridgeCore
+      - package: FleetBridge
+        product: FleetBridgeMacTransport
+      - package: FleetBridge
+        product: FleetBridgeHosting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.commandore.macos.tests
+schemes:
+  CommandoreMac:
+    build:
+      targets:
+        CommandoreMac: all
+    test:
+      targets: [CommandoreMacTests]
+  CommandoreMacTests:
+    build:
+      targets:
+        CommandoreMacTests: [test]
+    test:
+      targets: [CommandoreMacTests]

@@ -1,6 +1,6 @@
 # Commandore Alpha
 
-Your coding-agent fleet, within reach. Native iPhone/iPad app and interactive Home Screen widgets, with native light and dark appearances.
+Your coding-agent fleet, within reach. Native Mac, iPhone and iPad apps, plus interactive Home Screen widgets.
 
 <img src="docs/images/commandore-mark-source.png" alt="Commandore: a retro keyboard computer beneath rainbow lines" width="180">
 
@@ -14,7 +14,25 @@ In Wokintosh Settings → iPhone & iPad, enable publishing and choose the servic
 
 This is an **Alpha**. Native source-side Music and Calendar readers live in Wokintosh. Mobile machine/music views and in-app conversations are future work.
 
-## Build your own
+## Commandore for macOS
+
+[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.0). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
+
+Each Mac needs a running FleetBridge installation. Wokintosh can install and configure FleetBridge on supported Macs. Commandore shows the agent lists and sources configured on the Mac where you open it.
+
+The standalone Mac app uses the same agent rows, Status/Recent/Machine sorting, Compact/Normal layouts and Earlier Done view as iPhone and iPad. Use a row’s context menu for manual Blocked status, background tasks or session details. Agent actions update FleetBridge, so they apply across clients.
+
+Commandore connects to the local FleetBridge service on macOS 14 or later. An existing FleetBridge installation keeps serving Commandore while Wokintosh is closed. The optional menu bar shortcut and the **Native app** or **Rex when available** choice are in Commandore Settings. Rex needs Remote Control enabled in Rex Settings and a connected client for the source machine.
+
+With Xcode and XcodeGen installed, run:
+
+    ./script/build_and_run.sh
+
+Use `--build-only` to produce the Mac bundle without opening it, or `--preview` to see a fictional list without connecting to your service.
+
+For distribution, set `COMMANDORE_MAC_SIGNING_IDENTITY` to a Developer ID Application identity and `COMMANDORE_MAC_NOTARY_PROFILE` to a saved notarytool profile. Run `./script/package_macos.sh` to produce the notarized Universal DMG and checksum.
+
+## Build for iPhone and iPad
 
 Use Xcode 27+, XcodeGen 2.46+, an Apple Account configured for development signing, and iOS/iPadOS 17+. The universal app includes medium/large widgets and full-width extra-large iPad sizes, plus the tall family on supported iPadOS versions. No TestFlight distribution is provided yet. See the [complete installation and widget guide](docs/INSTALL.md), including signing-account limits.
 
@@ -32,7 +50,7 @@ Choose your trusted iPhone/iPad in Xcode and Run. Alternatively:
     ./script/install_ios.sh --device DEVICE_UDID
     ./script/install_ios.sh --build-only
 
-Before installing, the script validates the signed app, widget and notification service, including the shared Keychain and App Group capabilities and any app Push Notifications capability. Keep build products outside Dropbox. The app pins the same immutable FleetBridge revision as Wokintosh, using only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
+Before installing, the script validates the signed app, widget and notification service, including the shared Keychain and App Group capabilities and any app Push Notifications capability. Keep build products outside Dropbox. The mobile app pins an immutable FleetBridge revision and uses only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
 
 ## Pair and add widgets
 
