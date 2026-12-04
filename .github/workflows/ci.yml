@@ -34,5 +34,6 @@ jobs:
       - name: Build and test Commandore for macOS
         run: |
           brew install xcodegen
-          xcodegen generate --spec macos/project.yml
-          xcodebuild -project macos/CommandoreMac.xcodeproj -scheme CommandoreMac -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/commandore-mac-build" CODE_SIGNING_ALLOWED=NO test
+          export COMMANDORE_MAC_BUILD_DIR="$RUNNER_TEMP/commandore-mac-build"
+          ./script/build_and_run.sh --build-only
+          xcodebuild -project macos/CommandoreMac.xcodeproj -scheme CommandoreMacTests -destination 'platform=macOS' -derivedDataPath "$COMMANDORE_MAC_BUILD_DIR" CODE_SIGNING_ALLOWED=NO test

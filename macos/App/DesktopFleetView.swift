@@ -12,17 +12,25 @@ struct DesktopFleetView: View {
             Divider()
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
                 if let agents = store.agents(at: timeline.date) {
+                    if let problem = store.localCollectionProblem {
+                        Label(problem, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
+                    }
                     list(agents, at: timeline.date)
                 } else if store.offline {
                     ContentUnavailableView {
                         Label("FleetBridge is unavailable", systemImage: "wifi.slash")
                     } description: {
-                        Text("Start the FleetBridge service on this Mac to view your agents.")
+                        Text("Commandore couldn’t start or connect to FleetBridge on this Mac.")
                     } actions: {
                         Button("Retry") { Task { await store.refresh() } }
                     }
                 } else {
-                    ProgressView("Connecting to FleetBridge…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView("Starting FleetBridge…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }

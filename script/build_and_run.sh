@@ -26,7 +26,9 @@ fi
 
 xcodegen generate --spec "$root/macos/project.yml"
 xcodebuild -project "$root/macos/CommandoreMac.xcodeproj" -scheme CommandoreMac \
-    -destination 'platform=macOS' -derivedDataPath "$build_dir" CODE_SIGN_IDENTITY=- build
+    -destination 'platform=macOS' -derivedDataPath "$build_dir" CODE_SIGNING_ALLOWED=NO build
+"$root/script/stage_fleetbridge.sh" "$app" "$build_dir" debug
+codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 printf 'Built %s\n' "$app"
 

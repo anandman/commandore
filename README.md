@@ -8,7 +8,7 @@ Commandore shows Claude Code, Codex, Antigravity and OpenCode sessions collected
 
 ## Current architecture
 
-Commandore connects to the independent FleetBridge service on your Mac. It owns machine polling, Agent lists and shared review/Blocked/background-role state. Wokintosh installs/configures it automatically; no dashboard Agents widget is required, and Wokintosh may close while the service keeps updating your phone/tablet.
+Commandore connects to the independent FleetBridge service on your Mac. It owns machine polling, Agent lists and shared review/Blocked/background-role state. Both desktop apps bundle and install FleetBridge; no dashboard Agents widget is required, and Wokintosh may close while the service keeps updating your phone/tablet.
 
 In Wokintosh Settings → iPhone & iPad, enable publishing and choose the service-owned **Fleet** list or another Agent list. Each list has independent machine/provider/helper/inactive/Done-collapse filters. Existing Commandore pairing and list IDs survive the migration. Keep the publishing Mac awake and signed in, with Tailscale connected.
 
@@ -16,13 +16,13 @@ This is an **Alpha**. Native source-side Music and Calendar readers live in Woki
 
 ## Commandore for macOS
 
-[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.0). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
+[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.1). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
 
-Each Mac needs a running FleetBridge installation. Wokintosh can install and configure FleetBridge on supported Macs. Commandore shows the agent lists and sources configured on the Mac where you open it.
+On first launch, Commandore installs the bundled FleetBridge service and collector for your macOS account. If Wokintosh or Commandore already installed a compatible FleetBridge service of the same version or newer, Commandore reuses it and its saved configuration. A new installation starts with sessions from this Mac. Local collection requires Python 3.10 or later.
 
 The standalone Mac app uses the same agent rows, Status/Recent/Machine sorting, Compact/Normal layouts and Earlier Done view as iPhone and iPad. Use a row’s context menu for manual Blocked status, background tasks or session details. Agent actions update FleetBridge, so they apply across clients.
 
-Commandore connects to the local FleetBridge service on macOS 14 or later. An existing FleetBridge installation keeps serving Commandore while Wokintosh is closed. The optional menu bar shortcut and the **Native app** or **Rex when available** choice are in Commandore Settings. Rex needs Remote Control enabled in Rex Settings and a connected client for the source machine.
+FleetBridge continues collecting after either desktop app closes. The optional menu bar shortcut and the **Native app** or **Rex when available** choice are in Commandore Settings. Rex needs Remote Control enabled in Rex Settings and a connected client for the source machine.
 
 With Xcode and XcodeGen installed, run:
 

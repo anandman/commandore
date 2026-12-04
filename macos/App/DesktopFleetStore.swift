@@ -1,6 +1,5 @@
 import Combine
 import FleetBridgeCore
-import FleetBridgeHosting
 import Foundation
 
 @MainActor final class DesktopFleetStore: ObservableObject {
@@ -16,7 +15,7 @@ import Foundation
 
     let preview: Bool
     private let defaults: UserDefaults
-    private let installer = ServiceInstaller()
+    private let service = DesktopFleetService()
     private let launcher = DesktopSessionLauncher.live
 
     init(preview: Bool, defaults: UserDefaults = .standard) {
@@ -35,6 +34,8 @@ import Foundation
     var selectedView: AgentView? {
         views.first { $0.id == viewID } ?? views.first
     }
+
+    var localCollectionProblem: String? { snapshot?.state.feeds["local"]?.error }
 
     var controlsBusy: Bool { preview || offline || refreshing || performingAction }
 
@@ -67,7 +68,7 @@ import Foundation
         refreshing = true
         defer { refreshing = false }
         do {
-            let client = try await installer.client()
+            let client = try await service.client()
             apply(try await client.snapshot())
         } catch is CancellationError {
             return
@@ -105,12 +106,12 @@ import Foundation
         var command = receipt
         command.issuedAt = Date()
         do {
-            let client = try await installer.client()
+            let client = try await service.client()
             apply(try await client.perform(command, view: selectedView))
             message = nil
         } catch {
             message = error.localizedDescription
-            if let client = try? await installer.client(), let latest = try? await client.snapshot() {
+            if let client = try? await service.client(), let latest = try? await client.snapshot() {
                 apply(latest)
             } else {
                 offline = true
