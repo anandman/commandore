@@ -39,17 +39,32 @@ import XCTest
         var config = initial.state.configuration
         config.views[0].name = "Shared Fleet"
         _ = try await client.configure(config, expectedRevision: config.revision)
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DesktopFleetStore(preview: false, defaults: defaults, credentials: TestFleetCredentials(), service: connection)
+        await store.refresh()
+        var updated = try XCTUnwrap(store.localConfiguration)
+        var machine = RemoteHost(name: "Test Collector", destination: "collector.example")
+        machine.enabled = false
+        updated.machines.append(machine)
+        _ = try await store.withMachineEdit {
+            try await store.configureMachines(updated)
+            return "Saved"
+        }
 
         let secondClient = try await DesktopFleetService(installer: installer, bundleURL: app).client()
         XCTAssertEqual(secondClient.registry.instanceID, client.registry.instanceID)
         let reused = try await secondClient.snapshot()
         XCTAssertEqual(reused.state.configuration.views.first?.name, "Shared Fleet")
+        XCTAssertEqual(reused.state.configuration.machines, [machine])
         XCTAssertEqual(launcher.starts, 1)
 
         try launcher.stop()
         let recoveredClient = try await connection.client()
         let recovered = try await recoveredClient.snapshot()
         XCTAssertEqual(recovered.state.configuration.views.first?.name, "Shared Fleet")
+        XCTAssertEqual(recovered.state.configuration.machines, [machine])
         XCTAssertEqual(launcher.starts, 2)
     }
 }
