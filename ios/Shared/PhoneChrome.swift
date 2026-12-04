@@ -7,18 +7,24 @@ import UIKit
 import FleetBridgeCore
 
 enum PhonePalette {
-    #if os(macOS)
-    static let paper = Color(nsColor: .windowBackgroundColor)
-    #else
-    static let paper = Color(uiColor: .systemBackground)
-    static let grouped = Color(uiColor: .systemGroupedBackground)
-    #endif
-    static let secondary = Color.secondary
-    static let purple = adaptive(light: 0x6542C5, dark: 0xBF9AFF)
+    static let canvas = adaptive(light: 0xF0EEE8, dark: 0x17161C)
+    static let paper = adaptive(light: 0xFFFEFA, dark: 0x211F28)
+    static let control = adaptive(light: 0xF2EFEA, dark: 0x302C38)
+    static let rule = adaptive(light: 0xDEDAD1, dark: 0x413C49)
+    static let secondary = adaptive(light: 0x665F68, dark: 0xBDB5C4)
+    static let purple = adaptive(light: 0x59399C, dark: 0xCEB5F4)
     static let attention = adaptive(light: 0x994900, dark: 0xFFB359)
     static let blocked = adaptive(light: 0xB3212D, dark: 0xFF747A)
     static let working = adaptive(light: 0x216D36, dark: 0x8BDC89)
     static let monitoring = adaptive(light: 0x185DA8, dark: 0x78BBFF)
+    static let rainbow = [
+        adaptive(light: 0xC95757, dark: 0xE07779),
+        adaptive(light: 0xCF8046, dark: 0xE89B62),
+        adaptive(light: 0xC7A044, dark: 0xE4BD68),
+        adaptive(light: 0x61916B, dark: 0x87B593),
+        adaptive(light: 0x557FA5, dark: 0x82A8CF),
+        adaptive(light: 0x80619C, dark: 0xAC90C4)
+    ]
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         #if os(macOS)
@@ -104,8 +110,69 @@ struct PhoneRainbowMark:View {
     }
 }
 
-struct PhoneSessionButtonStyle:ButtonStyle {
-    func makeBody(configuration:Configuration)->some View {
-        configuration.label.background(configuration.isPressed ? PhonePalette.purple.opacity(0.12) : .clear).contentShape(Rectangle())
+struct CommandoreToolbar<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content
+                .frame(maxWidth: 940)
+                .frame(maxWidth: .infinity)
+            Rectangle()
+                .fill(PhonePalette.rule)
+                .frame(height: 1)
+                .overlay(alignment: .leading) {
+                    HStack(spacing: 0) {
+                        ForEach(PhonePalette.rainbow.indices, id: \.self) { index in
+                            Rectangle().fill(PhonePalette.rainbow[index])
+                        }
+                    }
+                    .frame(width: 60, height: 2)
+                    .padding(.leading, 16)
+                }
+                .accessibilityHidden(true)
+        }
+        .background(PhonePalette.paper)
+    }
+}
+
+struct CommandoreToolbarLabel: View {
+    let symbol: String
+    var title: String? = nil
+    var menu = false
+    var foreground: Color = .primary
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.subheadline.weight(.medium))
+            if let title { Text(title).font(.subheadline.weight(.medium)).lineLimit(1) }
+            if menu { Image(systemName: "chevron.down").font(.caption2.weight(.semibold)) }
+        }
+        .foregroundStyle(foreground)
+        .padding(.horizontal, title == nil ? 0 : 9)
+        .frame(minWidth: 30, minHeight: 30)
+        .commandoreControlPlate()
+        #if os(iOS)
+        .frame(minWidth: 44, minHeight: 44)
+        #endif
+        .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func commandoreControlPlate() -> some View {
+        background(PhonePalette.control, in: RoundedRectangle(cornerRadius: 7))
+            .overlay {
+                RoundedRectangle(cornerRadius: 7).strokeBorder(PhonePalette.rule, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+struct PhoneSessionButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? PhonePalette.purple.opacity(0.12) : .clear)
+            .contentShape(Rectangle())
     }
 }

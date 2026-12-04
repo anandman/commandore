@@ -20,21 +20,16 @@ extension DesktopSessionLauncher {
     private let python = LocalPythonDiscovery()
     private let log = Logger(subsystem: "dev.commandore.macos", category: "routing")
 
-    func open(_ row: PublishedAgentRow, snapshot: FleetBridgeSnapshot, clientLabel: String) async -> Bool {
-        guard let source = DesktopRexSource.resolve(row, in: snapshot),
-              let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.superlogical.rex") else { return false }
+    func open(_ row: PublishedAgentRow, source: DesktopRexSource, clientLabel: String) async -> Bool {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.superlogical.rex") else { return false }
         let rex = app.appendingPathComponent("Contents/Helpers/Rex Server.rex/Contents/MacOS/rex").path
         guard FileManager.default.isExecutableFile(atPath: rex),
               let label = clientLabel.isEmpty ? Host.current().localizedName : clientLabel, !label.isEmpty else { return false }
 
         let lookup = ["rex-target", "--provider", row.session.provider, "--session-id", row.session.id]
-        let pythonPath: String?
-        if case .local = source { pythonPath = await python.path() }
-        else { pythonPath = nil }
-
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try Self.navigate(source: source, python: pythonPath, lookup: lookup, rex: rex, label: label)
+            try await Task.detached(priority: .userInitiated) { [python] in
+                try await Self.navigate(source: source, python: python, lookup: lookup, rex: rex, label: label)
             }.value
             _ = try await NSWorkspace.shared.openApplication(at: app, configuration: .init())
             log.notice("Opened the verified Rex pane.")
@@ -45,15 +40,23 @@ extension DesktopSessionLauncher {
         }
     }
 
-    private nonisolated static func navigate(source: DesktopRexSource, python: String?, lookup: [String],
-                                             rex: String, label: String) throws {
+    private nonisolated static func navigate(source: DesktopRexSource, python: LocalPythonDiscovery,
+                                             lookup: [String], rex: String, label: String) async throws {
+        let clearRexEnvironment = ProcessInfo.processInfo.environment.keys.sorted().filter { $0.hasPrefix("REX_") }
+            .flatMap { ["-u", $0] }
+        func runRex(_ command: [String], endpoint: String? = nil) throws -> Data {
+            let connection = endpoint.map { ["--timeout=3s", "-S", $0] } ?? ["--timeout=1s"]
+            return try CommandRunner.run("/usr/bin/env",
+                                         arguments: clearRexEnvironment + [rex, "--autostart=false"] + connection + command,
+                                         timeout: 6, maxBytes: 256 * 1024)
+        }
+
         let data: Data
-        var arguments = ["--autostart=false", "--timeout=1s"]
+        let endpoint: String?
         switch source {
         case .local:
-            guard let python else { throw LookupError.unverified }
-            let collector = try installedCollector()
-            data = try CommandRunner.run(python, arguments: [collector.path] + lookup, timeout: 5, maxBytes: 4096)
+            data = try await localLookup(lookup, python: python, standaloneAllowed: false)
+            endpoint = nil
         case .remote(let host):
             let path = host.collectorPath.hasPrefix("~/")
                 ? #""$HOME"/"# + RemoteCommand.shellQuote(String(host.collectorPath.dropFirst(2)))
@@ -61,18 +64,142 @@ extension DesktopSessionLauncher {
             let command = ([path] + lookup.map(RemoteCommand.shellQuote)).joined(separator: " ")
             data = try CommandRunner.run("/usr/bin/ssh", arguments: RemoteCommand.sshArguments(
                 destination: host.destination, command: command), timeout: 5, maxBytes: 4096)
-            arguments = ["--autostart=false", "--timeout=3s", "-S", "ssh://" + RemoteCommand.scpDestination(host.destination)]
+            endpoint = "ssh://" + RemoteCommand.scpDestination(host.destination)
+        case .paired(let hostID):
+            let inventory = try runRex(["hosts", "list", "--json"])
+            let collector = try await pairedCollector(hostID: hostID, localHostID: localHostID(), inventory: inventory) { host in
+                let command = remoteShell(readCollectorID)
+                guard let data = try? CommandRunner.run("/usr/bin/ssh", arguments: host.arguments(command: command),
+                                                         timeout: 4, maxBytes: 1024) else { return nil }
+                return collectorID(data)
+            }
+            switch collector {
+            case .local:
+                guard localHostID() == hostID else { throw LookupError.unverified }
+                data = try await localLookup(lookup, python: python, standaloneAllowed: true)
+                endpoint = nil
+            case .remote(let host):
+                let server = try JSONDecoder().decode(RexServer.self, from: runRex(["whoami", "--json"], endpoint: host.endpoint))
+                guard server.endpoint == host.endpoint, UUID(uuidString: server.hostID) != nil else {
+                    throw LookupError.unverified
+                }
+                let expected = RemoteCommand.shellQuote(hostID.uuidString.lowercased())
+                let match = #"[ "$(/usr/bin/tr 'A-F' 'a-f' < "$identity_file")" = "# + expected + " ] || exit 1"
+                let lookupCommand = #"exec "$HOME/.local/bin/wokintosh-agent" "#
+                    + lookup.map(RemoteCommand.shellQuote).joined(separator: " ")
+                let command = remoteShell([collectorIdentityScript, match, lookupCommand].joined(separator: "\n"))
+                data = try CommandRunner.run("/usr/bin/ssh", arguments: host.arguments(command: command),
+                                             timeout: 5, maxBytes: 4096)
+                endpoint = host.endpoint
+            }
         }
 
-        let decoder = JSONDecoder()
-        let target = try decoder.decode(Target.self, from: data)
-        let clearRexEnvironment = ProcessInfo.processInfo.environment.keys.sorted().filter { $0.hasPrefix("REX_") }
-            .flatMap { ["-u", $0] }
-        func run(_ command: [String]) throws -> Data {
-            try CommandRunner.run("/usr/bin/env", arguments: clearRexEnvironment + [rex] + arguments + command,
-                                  timeout: 6, maxBytes: 256 * 1024)
+        let target = try JSONDecoder().decode(Target.self, from: data)
+        try select(target, clientLabel: label) { command in
+            try runRex(command, endpoint: endpoint)
         }
-        try select(target, clientLabel: label, run: run)
+    }
+
+    private nonisolated static func localLookup(_ lookup: [String], python: LocalPythonDiscovery,
+                                                standaloneAllowed: Bool) async throws -> Data {
+        if let collector = try? installedCollector(), let interpreter = await python.path() {
+            return try CommandRunner.run(interpreter, arguments: [collector.path] + lookup, timeout: 5, maxBytes: 4096)
+        }
+        let standalone = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/wokintosh-agent")
+        guard standaloneAllowed, FileManager.default.isExecutableFile(atPath: standalone.path) else {
+            throw LookupError.unverified
+        }
+        return try CommandRunner.run(standalone.path, arguments: lookup, timeout: 5, maxBytes: 4096)
+    }
+
+    nonisolated static func pairedCollector(hostID: UUID, localHostID: UUID?, inventory: Data,
+                                            probe: @escaping @Sendable (PairedSSH) async -> UUID?) async throws -> PairedCollector {
+        let hosts = try JSONDecoder().decode(HostInventory.self, from: inventory).hosts
+        let endpoints = Set(hosts.filter { !$0.held }.flatMap { $0.host.endpoints }.compactMap(PairedSSH.init))
+        guard endpoints.count <= 12 else { throw LookupError.unverified }
+        let matches = await withTaskGroup(of: PairedSSH?.self) { group in
+            for endpoint in endpoints {
+                group.addTask { await probe(endpoint) == hostID ? endpoint : nil }
+            }
+            var matches = [PairedCollector]()
+            if localHostID == hostID { matches.append(.local) }
+            for await match in group {
+                if let match { matches.append(.remote(match)) }
+            }
+            return matches
+        }
+        guard matches.count == 1, let match = matches.first else { throw LookupError.unverified }
+        return match
+    }
+
+    private nonisolated static func localHostID() -> UUID? {
+        guard let data = try? CommandRunner.run("/bin/sh", arguments: ["-c", readCollectorID],
+                                                timeout: 1, maxBytes: 1024) else { return nil }
+        return collectorID(data)
+    }
+
+    private nonisolated static func collectorID(_ data: Data) -> UUID? {
+        UUID(uuidString: String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private nonisolated static func remoteShell(_ script: String) -> String {
+        "/bin/sh -c " + RemoteCommand.shellQuote(script)
+    }
+
+    // Same per-user identity as the collector. Reading it never initializes a collector.
+    private nonisolated static let collectorIdentityScript = """
+        case "$(/usr/bin/uname -s)" in
+            Darwin) identity_file="$HOME/Library/Application Support/Wokintosh/collector/host-id" ;;
+            Linux) identity_file="${XDG_STATE_HOME-$HOME/.local/state}/wokintosh/host-id" ;;
+            *) exit 1 ;;
+        esac
+        [ -f "$identity_file" ] || exit 1
+        """
+    private nonisolated static let readCollectorID = collectorIdentityScript + "\n" + #"exec /bin/cat "$identity_file""#
+
+    enum PairedCollector: Equatable, Sendable {
+        case local
+        case remote(PairedSSH)
+    }
+
+    struct PairedSSH: Hashable, Sendable {
+        let endpoint: String
+        private let destination: String
+        private let port: Int?
+
+        init?(_ endpoint: String) {
+            guard endpoint.utf8.count <= 275, let parts = URLComponents(string: endpoint),
+                  parts.scheme == "ssh", let host = parts.host, parts.password == nil,
+                  parts.path.isEmpty, parts.query == nil, parts.fragment == nil,
+                  parts.port.map({ (1...65535).contains($0) }) ?? true else { return nil }
+            let destination = (parts.user.map { $0 + "@" } ?? "") + host
+            guard RemoteCommand.isValidDestination(destination),
+                  endpoint == "ssh://" + RemoteCommand.scpDestination(destination) + (parts.port.map { ":" + String($0) } ?? "") else {
+                return nil
+            }
+            self.endpoint = endpoint
+            self.destination = destination
+            self.port = parts.port
+        }
+
+        func arguments(command: String) -> [String] {
+            (port.map { ["-p", String($0)] } ?? []) + RemoteCommand.sshArguments(destination: destination, command: command)
+        }
+    }
+
+    private struct HostInventory: Decodable {
+        struct Entry: Decodable {
+            struct Host: Decodable { let endpoints: [String] }
+            let held: Bool
+            let host: Host
+        }
+        let hosts: [Entry]
+    }
+
+    private struct RexServer: Decodable {
+        let endpoint: String
+        let hostID: String
+        private enum CodingKeys: String, CodingKey { case endpoint, hostID = "host_id" }
     }
 
     nonisolated static func select(_ target: Target, clientLabel: String, run: ([String]) throws -> Data) throws {

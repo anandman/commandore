@@ -11,12 +11,15 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: '1.0.3'
+    CURRENT_PROJECT_VERSION: '4'
 targets:
   CommandoreMac:
     type: application
     platform: macOS
     sources:
       - App
+      - Shared
       - ../ios/Shared/AgentListSections.swift
       - ../ios/Shared/AgentSessionRow.swift
       - ../ios/Shared/PhoneFixtures.swift
@@ -31,26 +34,58 @@ targets:
         product: FleetBridgeMacTransport
       - package: FleetBridge
         product: FleetBridgeHosting
+      - target: CommandoreDesktopWidget
+        embed: true
     info:
       path: Info.plist
       properties:
         CFBundleIconFile: Commandore.icns
         LSApplicationCategoryType: public.app-category.developer-tools
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.commandore.macos
+            CFBundleURLSchemes: [commandore-mac]
     settings:
       base:
         PRODUCT_NAME: Commandore
         PRODUCT_BUNDLE_IDENTIFIER: dev.commandore.macos
-        MARKETING_VERSION: '1.0.2'
-        CURRENT_PROJECT_VERSION: '3'
+  CommandoreDesktopWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Widget
+      - Shared
+      - ../ios/Shared/PhoneFixtures.swift
+      - ../ios/Shared/PhoneAgentPresentation.swift
+      - ../ios/Shared/PhoneAgentRowView.swift
+      - ../ios/Shared/PhoneChrome.swift
+      - ../ios/Shared/ProviderAssets.xcassets
+    dependencies:
+      - package: FleetBridge
+        product: FleetBridgeCore
+      - package: FleetBridge
+        product: FleetBridgeMacTransport
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.commandore.macos.agents
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Commandore Agents
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   CommandoreMacTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - Tests
+      - Shared
       - App/DesktopSessionLauncher.swift
       - App/DesktopFleetService.swift
       - App/DesktopFleetCredentials.swift
       - App/DesktopFleetStore.swift
+      - App/DesktopAgentNotifications.swift
       - App/DesktopRexLauncher.swift
       - ../ios/Shared/PhoneAgentPresentation.swift
       - ../ios/Shared/PhoneFixtures.swift

@@ -32,10 +32,10 @@ struct AgentSessionRow: View {
                         .frame(minWidth: 44)
                     }
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, review == nil && (showStatus || !compact) ? 6 : 16)
-                .padding(.vertical, compact ? 6 : 9)
-                .frame(minHeight: compact ? 34 : 56)
+                .padding(.leading, 12)
+                .padding(.trailing, review == nil && (showStatus || !compact) ? 2 : 12)
+                .padding(.vertical, compact ? 4 : 8)
+                .frame(minHeight: rowHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PhoneSessionButtonStyle())
@@ -44,13 +44,13 @@ struct AgentSessionRow: View {
                     Image(systemName: "checkmark.circle")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(PhonePalette.purple)
-                        .padding(5)
-                        .background(PhonePalette.purple.opacity(0.12), in: Circle())
-                        .frame(width: 44, height: 44)
+                        .frame(width: 24, height: 24)
+                        .background(PhonePalette.purple.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+                        .frame(width: 44, height: rowHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.trailing, 6)
+                .padding(.trailing, 2)
                 .accessibilityLabel("Review Done: \(row.session.title)")
                 .disabled(performingAction)
             }
@@ -72,5 +72,13 @@ struct AgentSessionRow: View {
             if let mark { Button("Mark Blocked") { mark() } }
             if let clear { Button("Clear Manual Blocked") { clear() } }
         }
+    }
+
+    private var rowHeight: CGFloat {
+        #if os(macOS)
+        compact ? 30 : 54
+        #else
+        compact ? 44 : 58
+        #endif
     }
 }

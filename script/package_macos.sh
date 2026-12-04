@@ -33,6 +33,13 @@ version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist"
 architectures=$(lipo -archs "$app/Contents/MacOS/Commandore")
 [[ "$architectures" == "arm64 x86_64" || "$architectures" == "x86_64 arm64" ]]
 test -s "$app/Contents/Resources/Commandore.icns"
+widget="$app/Contents/PlugIns/CommandoreDesktopWidget.appex"
+widget_plist="$widget/Contents/Info.plist"
+widget_binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$widget_plist")
+widget_architectures=$(lipo -archs "$widget/Contents/MacOS/$widget_binary")
+[[ "$widget_architectures" == "arm64 x86_64" || "$widget_architectures" == "x86_64 arm64" ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$widget_plist")" == "$version" ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print NSExtension:NSExtensionPointIdentifier' "$widget_plist")" == com.apple.widgetkit-extension ]]
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
 "$root/script/stage_fleetbridge.sh" "$app" "$build_dir" release "$COMMANDORE_MAC_SIGNING_IDENTITY"
 
@@ -51,8 +58,7 @@ if result.get("status") != "Accepted":
 PY
 }
 
-codesign --force --sign "$COMMANDORE_MAC_SIGNING_IDENTITY" --options runtime --timestamp "$app"
-codesign --verify --deep --strict "$app"
+"$root/script/sign_macos_app.sh" "$app" "$COMMANDORE_MAC_SIGNING_IDENTITY"
 ditto -c -k --norsrc --keepParent "$app" "$stage/submission.zip"
 notarize "$stage/submission.zip" "$stage/app-notarization.json"
 xcrun stapler staple "$app"

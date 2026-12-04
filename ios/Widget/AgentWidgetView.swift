@@ -7,6 +7,11 @@ struct AgentWidgetContentView: View {
     let entry: AgentWidgetEntry
     let family: WidgetFamily
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    private var usesBrandColors: Bool { renderingMode == .fullColor }
+    private var secondary: Color { usesBrandColors ? PhonePalette.secondary : .secondary }
 
     var body: some View {
         if let widget = entry.widget, let agents = widget.agents, let publisherID = entry.publisherID {
@@ -21,11 +26,17 @@ struct AgentWidgetContentView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Commandore Agents", systemImage: "terminal").font(.headline)
+                HStack(spacing: 6) {
+                    brandMark
+                    Text("Commandore Agents").font(.headline)
+                }
+                .accessibilityAddTraits(.isHeader)
                 Text(entry.paired ? "Choose an Agent list." : (entry.connection == .authorizationRequired ? "Pair with your Mac again." : "Pair with FleetBridge on your Mac."))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(secondary)
                 Link("Open Commandore", destination: URL(string: "commandore://dashboard")!)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(usesBrandColors ? PhonePalette.purple : .primary)
+                    .widgetAccentable()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
@@ -42,17 +53,12 @@ struct AgentWidgetContentView: View {
         let timestamp = WidgetTimestamp(rows: rows, source: agents.sourceObservedAt,
                                         offline: entry.connection == .offline || (agents.offlineSourceCount ?? 0) > 0,
                                         at: entry.date)
+        let outdated = timestamp.offline || timestamp.stale
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                PhoneRainbowMark().frame(width: 19, height: 17)
-                Text(widget.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Spacer(minLength: 0)
-                summary(needsYou, status: .needsYou)
-                summary(blocked, status: .blocked)
-            }
+            header(widget.name, needsYou: needsYou, blocked: blocked)
             if rows.isEmpty {
                 Text(emptyLabel(count: presentation.totalCount, timestamp: timestamp))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(secondary).lineLimit(1)
             } else if twoColumns {
                 HStack(alignment: .top, spacing: 18) {
                     column(rows.prefix(split), publisherID: publisherID, widgetID: widget.id)
@@ -63,25 +69,75 @@ struct AgentWidgetContentView: View {
             }
             Spacer(minLength: 0)
             if entry.actionMessage != nil {
-                Text("Action not confirmed · open Commandore").font(.caption2).foregroundStyle(PhonePalette.attention).lineLimit(1)
+                Text("Action not confirmed · open Commandore").font(.caption2)
+                    .foregroundStyle(usesBrandColors ? PhonePalette.attention : .primary)
+                    .widgetAccentable().lineLimit(1)
             }
             HStack(spacing: 4) {
                 Text(timestamp.label).lineLimit(1).layoutPriority(1)
-                    .foregroundStyle(timestamp.offline || timestamp.stale ? PhonePalette.attention : .secondary)
+                    .foregroundStyle(outdated && usesBrandColors ? PhonePalette.attention : secondary)
+                    .widgetAccentable(outdated)
                 Spacer(minLength: 0)
                 if presentation.earlierDoneCount > 0 {
                     Link("Done · \(presentation.earlierDoneCount) unread",
                          destination: PhoneWidgetRoute(publisherID: publisherID, widgetID: widget.id).url)
                         .lineLimit(1)
+                        .foregroundStyle(usesBrandColors ? PhonePalette.purple : .primary)
+                        .widgetAccentable()
                 }
                 let hidden = max(0, presentation.totalCount - rows.count)
                 if hidden > 0 {
                     Text("+\(hidden)").accessibilityLabel("\(hidden) more sessions")
                 }
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption2).monospacedDigit().foregroundStyle(secondary)
         }
         .privacySensitive()
+    }
+
+    private var brandMark: some View {
+        Group {
+            if usesBrandColors {
+                PhoneRainbowMark()
+            } else {
+                Image(systemName: "terminal").font(.footnote.weight(.semibold))
+                    .widgetAccentable()
+            }
+        }
+        .frame(width: 19, height: 17)
+        .accessibilityHidden(true)
+    }
+
+    private func header(_ title: String, needsYou: Int, blocked: Int) -> some View {
+        HStack(spacing: 6) {
+            brandMark
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            summary(needsYou, status: .needsYou)
+            summary(blocked, status: .blocked)
+        }
+        .overlay(alignment: .bottom) {
+            rule.overlay(alignment: .leading) {
+                if usesBrandColors {
+                    HStack(spacing: 0) {
+                        ForEach(PhonePalette.rainbow.indices, id: \.self) { index in
+                            Rectangle().fill(PhonePalette.rainbow[index])
+                        }
+                    }
+                    .frame(width: 42, height: 1)
+                }
+            }
+            .offset(y: 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var rule: some View {
+        Rectangle().fill(usesBrandColors ? PhonePalette.rule.opacity(0.8) : Color.primary.opacity(0.16))
+            .frame(height: 1 / displayScale)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder private func summary(_ count: Int, status: PhoneAgentStatus) -> some View {
@@ -90,7 +146,14 @@ struct AgentWidgetContentView: View {
                 PhoneStatusIcon(status: status).accessibilityHidden(true)
                 Text(count.formatted()).monospacedDigit()
             }
-            .font(.caption.weight(.semibold)).foregroundStyle(status.color)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(usesBrandColors ? status.color : .primary)
+            .padding(.horizontal, usesBrandColors ? 4 : 0)
+            .background {
+                if usesBrandColors { Capsule().fill(status.color.opacity(0.10)) }
+            }
+            .widgetAccentable()
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(count) \(status.title)")
         }
     }
@@ -99,7 +162,7 @@ struct AgentWidgetContentView: View {
         VStack(spacing: 2) {
             ForEach(rows) { row in
                 sessionLink(row, publisherID: publisherID, widgetID: widgetID)
-                if row.id != rows.last?.id { Divider() }
+                if row.id != rows.last?.id { rule.padding(.leading, 22) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -118,7 +181,9 @@ struct AgentWidgetContentView: View {
                     PhoneAgentRowView(row: row, compact: true, inWidget: true, offline: entry.connection == .offline, at: entry.date)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if receipt == nil {
-                        PhoneStatusIcon(status: PhoneAgentStatus(row)).font(.subheadline).frame(width: 27)
+                        let status = PhoneAgentStatus(row)
+                        PhoneStatusIcon(status: status).font(.subheadline).frame(width: 27)
+                            .widgetAccentable(status == .needsYou || status == .blocked)
                     }
                 }
                 .frame(minHeight: 24).contentShape(Rectangle())
@@ -127,8 +192,17 @@ struct AgentWidgetContentView: View {
             if let receipt {
                 Button(intent: PerformAgentControlIntent(receipt: receipt)) {
                     Image(systemName: "checkmark.circle")
-                        .foregroundStyle(PhonePalette.purple).frame(width: 27, height: 24)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(usesBrandColors ? PhonePalette.purple : .primary)
+                        .frame(width: 27, height: 24)
+                        .background {
+                            if usesBrandColors {
+                                RoundedRectangle(cornerRadius: 5).fill(PhonePalette.purple.opacity(0.12))
+                                    .frame(width: 22, height: 20)
+                            }
+                        }
                         .contentShape(Rectangle())
+                        .widgetAccentable()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Review Done: \(row.session.title)")

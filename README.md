@@ -1,6 +1,6 @@
 # Commandore Alpha
 
-Your coding-agent fleet, within reach. Native Mac, iPhone and iPad apps, plus interactive Home Screen widgets.
+Your coding-agent fleet, within reach. Native Mac, iPhone and iPad apps, plus interactive widgets for the Mac desktop and mobile Home Screen.
 
 <img src="docs/images/commandore-mark-source.png" alt="Commandore: a retro keyboard computer beneath rainbow lines" width="180">
 
@@ -16,7 +16,7 @@ This is an **Alpha**. Native source-side Music and Calendar readers live in Woki
 
 ## Commandore for macOS
 
-[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.2). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
+[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.3). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
 
 On first launch, Commandore installs the bundled FleetBridge service and collector for your macOS account. If Wokintosh or Commandore already installed a compatible FleetBridge service of the same version or newer, Commandore reuses it and its saved configuration. Local collection requires Python 3.10 or later.
 
@@ -25,13 +25,16 @@ On first launch, Commandore installs the bundled FleetBridge service and collect
 
 The standalone Mac app uses the same agent rows, Status/Recent/Machine sorting, Compact/Normal layouts and Earlier Done view as iPhone and iPad. Use a row’s context menu for manual Blocked status, background tasks or session details. Agent actions update FleetBridge, so they apply across clients.
 
-FleetBridge continues collecting after either desktop app closes. The optional menu bar shortcut and the **Native app** or **Rex when available** choice are in Commandore Settings. Rex routing uses the local FleetBridge machine configuration and requires Rex Remote Control. Paired published fleets open provider links.
+FleetBridge continues collecting after either desktop app closes. The optional menu bar shortcut and the **Native app** or **Rex when available** choice are in Commandore Settings. Enable Rex Remote Control on this Mac. For a paired fleet, connect Rex to the session’s machine with a trusted SSH endpoint. Commandore matches the collector’s host identity and the active Rex pane. Paired SSH routing uses the standard `~/.local/bin/wokintosh-agent` location and falls back to the provider app if a pane can’t be verified.
+
+- **Mac widgets.** Open Commandore and choose a fleet, then add **Commandore → Agents** from **Edit Widgets** on the desktop or in Notification Center. The medium and large widgets follow your selected list, open sessions through your preferred route, and support **Review Done** while Commandore is running. The **As of** time marks the most recent source reading.
+- **Mac notifications.** Open **Settings → Notifications** to opt into **Needs You** and **Done** independently. Alerts use macOS Notification Center and the selected list. Commandore updates the widgets and observes new alerts while it runs, including with its window closed.
 
 With Xcode and XcodeGen installed, run:
 
     ./script/build_and_run.sh
 
-Use `--build-only` to produce the Mac bundle without opening it, or `--preview` to see a fictional list without connecting to your service.
+Use `--build-only` to produce the Mac bundle without opening it, or `--preview` to see a fictional list. Set `COMMANDORE_MAC_DEBUG_SIGNING_IDENTITY` to a Developer ID Application identity to test the signed Mac widget and its shared container locally.
 
 For distribution, set `COMMANDORE_MAC_SIGNING_IDENTITY` to a Developer ID Application identity and `COMMANDORE_MAC_NOTARY_PROFILE` to a saved notarytool profile. Run `./script/package_macos.sh` to produce the notarized Universal DMG and checksum.
 
@@ -83,7 +86,7 @@ Use a simulator available in your Xcode installation. Source tests cover widget 
 
 These previews use fictional sessions.
 
-<p><img src="docs/images/ios-app.png" alt="Agent app with fictional sessions" width="250"> <img src="docs/images/ios-widget-medium.png" alt="Medium Agent widget in dark mode" width="300"></p>
+<p><img src="docs/images/ios-app.png" alt="Agent app with fictional sessions" width="250"> <img src="docs/images/ios-widget-medium.png" alt="Medium Agent widget in light mode" width="300"></p>
 
 ![Full-width iPad widget](docs/images/ios-widget-ipad.png)
 

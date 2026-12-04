@@ -9,7 +9,7 @@ extension PhoneAgentStatus {
         case .working: return PhonePalette.working
         case .monitoring: return PhonePalette.monitoring
         case .done: return PhonePalette.purple
-        case .idle, .unknown: return .secondary
+        case .idle, .unknown: return PhonePalette.secondary
         }
     }
 }
@@ -41,6 +41,7 @@ struct PhoneAgentRowView: View {
         HStack(spacing: inWidget ? 5 : 8) {
             PhoneProviderMark(provider: row.session.provider)
                 .frame(width: iconSize, height: iconSize)
+                .clipShape(RoundedRectangle(cornerRadius: inWidget ? 3 : 5))
             if compact {
                 title.lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 0)
@@ -64,13 +65,25 @@ struct PhoneAgentRowView: View {
     private var iconSize: CGFloat { inWidget ? 17 : (compact ? 20 : 29) }
 
     private var title: some View {
-        Text(row.session.title).font((inWidget ? Font.subheadline : .body).weight(.semibold))
+        Text(row.session.title).font((inWidget || compact ? Font.subheadline : .body).weight(.semibold))
     }
 
-    private var metadata: some View {
-        Text(inWidget || row.session.project.isEmpty ? row.hostName : row.hostName + " · " + row.session.project)
-            .font(inWidget ? .caption2 : .caption)
-            .foregroundStyle(.secondary)
+    @ViewBuilder private var metadata: some View {
+        let host = row.hostName
+        let project = row.session.project
+        if compact && !inWidget && !project.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                Text(host + " · " + project).fixedSize(horizontal: true, vertical: false)
+                Text(host)
+            }
+            .font(.caption.monospaced())
+            .foregroundStyle(PhonePalette.secondary)
+            .accessibilityLabel(host + ", " + project)
+        } else {
+            Text(inWidget || project.isEmpty ? host : host + " · " + project)
+                .font(inWidget ? .caption2 : .caption)
+                .foregroundStyle(PhonePalette.secondary)
+        }
     }
 
     @ViewBuilder private var indicators: some View {
