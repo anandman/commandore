@@ -30,7 +30,8 @@ version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" == dev.commandore.macos ]]
 [[ "$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$plist")" == 14.0 ]]
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Commandore"
+architectures=$(lipo -archs "$app/Contents/MacOS/Commandore")
+[[ "$architectures" == "arm64 x86_64" || "$architectures" == "x86_64 arm64" ]]
 test -s "$app/Contents/Resources/Commandore.icns"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
 
