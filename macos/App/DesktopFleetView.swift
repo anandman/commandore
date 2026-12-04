@@ -23,21 +23,28 @@ struct DesktopFleetView: View {
                     list(agents, at: timeline.date)
                 } else if store.offline {
                     ContentUnavailableView {
-                        Label("FleetBridge is unavailable", systemImage: "wifi.slash")
+                        Label("Fleet unavailable", systemImage: "wifi.slash")
                     } description: {
-                        Text("Commandore couldn’t start or connect to FleetBridge on this Mac.")
+                        Text(store.connectionError ?? "Commandore couldn’t connect to FleetBridge.")
                     } actions: {
                         Button("Retry") { Task { await store.refresh() } }
+                        SettingsLink { Text("Fleet Settings") }
                     }
+                } else if store.publishedFeed != nil {
+                    ContentUnavailableView("No agent lists published", systemImage: "list.bullet",
+                                           description: Text("Enable an Agent list on the publishing Mac."))
                 } else {
-                    ProgressView("Starting FleetBridge…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView("Connecting to FleetBridge…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
         .sheet(item: $panel) { item in
             DesktopSessionPanel(store: store, row: item.row, kind: item.kind)
         }
-        .onChange(of: store.selectedView?.id) { _, _ in showingEarlier = false }
+        .onChange(of: store.selectedView?.id) { _, _ in
+            showingEarlier = false
+            panel = nil
+        }
     }
 
     private var header: some View {
@@ -59,6 +66,7 @@ struct DesktopFleetView: View {
                 } else {
                     Text(store.selectedView?.name ?? "Agents").font(.headline)
                 }
+                Text(store.sourceLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Menu {
@@ -125,6 +133,10 @@ struct DesktopFleetView: View {
                     Text(showingEarlier ? "No unread earlier completions" :
                          (store.preferences.filter == .attention ? "No agents need attention" : "No active sessions"))
                         .font(.callout).foregroundStyle(.secondary).padding(16)
+                    if !showingEarlier, store.source == .local, store.localConfiguration?.machines.isEmpty == true {
+                        SettingsLink { Text("Connect to a fleet or add machines…") }
+                            .padding(.horizontal, 16)
+                    }
                 }
             }
             .frame(maxWidth: 940)

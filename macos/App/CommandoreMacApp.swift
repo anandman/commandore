@@ -19,8 +19,15 @@ import SwiftUI
         }
 
         Settings {
-            DesktopSettingsView(store: store)
-                .frame(width: 410)
+            TabView {
+                DesktopFleetSettings(store: store)
+                    .tabItem { Label("Fleet", systemImage: "network") }
+                DesktopMachinesSettings(store: store)
+                    .tabItem { Label("Machines", systemImage: "desktopcomputer") }
+                DesktopSettingsView(store: store)
+                    .tabItem { Label("Agents", systemImage: "list.bullet") }
+            }
+            .frame(width: 540, height: 500)
         }
 
         MenuBarExtra("Commandore", systemImage: "waveform.path.ecg", isInserted: $showMenuBarShortcut) {
@@ -51,7 +58,11 @@ private struct DesktopSettingsView: View {
                     Text("Native app").tag(DesktopOpenPreference.native)
                     Text("Rex when available").tag(DesktopOpenPreference.rex)
                 }
-                if preference == .rex {
+                .disabled(store.source == .published)
+                if store.source == .published {
+                    Text("Published fleets open sessions in their provider apps.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if preference == .rex {
                     TextField("Rex client label", text: $clientLabel,
                               prompt: Text(Host.current().localizedName ?? "This Mac"))
                     Text("Enable Remote Control in Rex on this Mac. When a pane is unavailable, Commandore opens the provider app.")

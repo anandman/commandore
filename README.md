@@ -16,13 +16,16 @@ This is an **Alpha**. Native source-side Music and Calendar readers live in Woki
 
 ## Commandore for macOS
 
-[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.1). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
+[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.2). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
 
-On first launch, Commandore installs the bundled FleetBridge service and collector for your macOS account. If Wokintosh or Commandore already installed a compatible FleetBridge service of the same version or newer, Commandore reuses it and its saved configuration. A new installation starts with sessions from this Mac. Local collection requires Python 3.10 or later.
+On first launch, Commandore installs the bundled FleetBridge service and collector for your macOS account. If Wokintosh or Commandore already installed a compatible FleetBridge service of the same version or newer, Commandore reuses it and its saved configuration. Local collection requires Python 3.10 or later.
+
+- **Use an existing fleet.** Open **Settings → Fleet**, then paste a pairing code or import an image of the QR code from Wokintosh’s **iPhone & iPad** settings on the publishing Mac. The Mac app uses the same private Tailscale feed and shared agent state as the mobile client. Select **This Mac** to return to local collection.
+- **Host a fleet on this Mac.** In **Settings → Machines**, connect to an existing collector using a trusted SSH host and path, or install the bundled collector and connect. Machines are saved in the shared local FleetBridge configuration. Manage machines for a published fleet on its publishing Mac.
 
 The standalone Mac app uses the same agent rows, Status/Recent/Machine sorting, Compact/Normal layouts and Earlier Done view as iPhone and iPad. Use a row’s context menu for manual Blocked status, background tasks or session details. Agent actions update FleetBridge, so they apply across clients.
 
-FleetBridge continues collecting after either desktop app closes. The optional menu bar shortcut and the **Native app** or **Rex when available** choice are in Commandore Settings. Rex needs Remote Control enabled in Rex Settings and a connected client for the source machine.
+FleetBridge continues collecting after either desktop app closes. The optional menu bar shortcut and the **Native app** or **Rex when available** choice are in Commandore Settings. Rex routing uses the local FleetBridge machine configuration and requires Rex Remote Control. Paired published fleets open provider links.
 
 With Xcode and XcodeGen installed, run:
 
