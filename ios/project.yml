@@ -6,7 +6,7 @@ options:
 packages:
   FleetBridge:
     url: https://github.com/anandman/fleetbridge.git
-    revision: ba9bf467aab051b3fcc5d55a28d6a70b33b043e7
+    revision: 740b3883286673ef911d2f2397f0b7a73a47f0dc
 configFiles:
   Debug: Config/Signing.xcconfig
   Release: Config/Signing.xcconfig
@@ -15,8 +15,8 @@ settings:
     SWIFT_VERSION: '5.0'
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: '1,2'
-    MARKETING_VERSION: '1.0.7'
-    CURRENT_PROJECT_VERSION: '8'
+    MARKETING_VERSION: '1.0.8'
+    CURRENT_PROJECT_VERSION: '9'
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   Commandore:
@@ -78,7 +78,7 @@ targets:
     info:
       path: Widget/Info.plist
       properties:
-        CFBundleDisplayName: Commandore Agents
+        CFBundleDisplayName: Commandore Widgets
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CommandoreAppGroupIdentifier: $(COMMANDORE_APP_GROUP_ID)
