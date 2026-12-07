@@ -104,9 +104,9 @@ These Home Screen controls follow [Apple's iPad widget instructions](https://sup
 2. Open Commandore on your paired iPhone or iPad and tap **Refresh** to load the share lists.
 3. From the Home Screen widget gallery, add **Now Playing** or **System** in small, medium or large. Long-press each widget, choose **Edit Widget → Machine**, and pick its source.
 
-Now Playing shows the title and artist, plus album artwork when the source provides it. Enable **Allow playback controls** on the publishing Mac and allow playback on the source to use play, pause, previous and next directly from the widget. A tap checks the selected source’s latest playback permission and state before sending a command. If the outcome is unconfirmed, check the player before trying again.
+Now Playing shows the title, artist, and available album artwork. With FleetBridge 0.3.8 or later, its progress bar advances while the last reading says the track is playing. Now Playing asks to refresh sooner than System, around the expected end of a track where possible. iOS can delay track updates. Enable **Allow playback controls** on the publishing Mac and allow playback on the source to use play, pause, previous and next directly from the widget. A tap checks the selected source’s latest playback permission and state before sending a command. If the outcome is unconfirmed, check the player before trying again.
 
-System shows CPU utilization, RAM used and free space on the primary disk. On a Mac, that’s usually the startup disk. The large widget can also show additional disks. Both widgets display the source observation time and mark stale or offline data. WidgetKit determines when background updates run.
+System shows CPU utilization, RAM used, and free space on individually labeled disks. Each disk shown has its own usage bar. Larger widgets can fit more disks and show total capacities when space allows. Both widgets display the source observation time and mark stale or offline data.
 
 ## Review and status controls
 

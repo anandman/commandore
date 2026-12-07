@@ -18,10 +18,6 @@ enum DeviceWidgetHostID {
 }
 
 enum PhoneDeviceWidgetPresentation {
-    static func disk(in source: DeviceWidgetSystem) -> DeviceWidgetDrive? {
-        source.drives.first
-    }
-
     static func sourceState(_ state: RemoteSourceState, connection: PhoneConnectionState,
                             observedAt: Date?, at now: Date, freshness: TimeInterval) -> RemoteSourceState {
         if connection == .offline || state == .offline { return .offline }
@@ -44,6 +40,40 @@ enum PhoneDeviceWidgetPresentation {
         case .pause: return source.isPlaying
         case .previous, .next: return true
         }
+    }
+
+    static func progress(for source: DeviceWidgetMusic, connection: PhoneConnectionState) -> DevicePlaybackProgress? {
+        guard let position = source.position, let duration = source.duration,
+              position.isFinite, duration.isFinite, duration > 0, (0...duration).contains(position) else { return nil }
+        let interval: ClosedRange<Date>?
+        if connection == .current, source.state == .ready, source.isPlaying, let observedAt = source.observedAt {
+            let start = observedAt.addingTimeInterval(-position)
+            interval = start...start.addingTimeInterval(duration)
+        } else {
+            interval = nil
+        }
+        return DevicePlaybackProgress(position: position, duration: duration, interval: interval)
+    }
+
+    static func refreshDate(kind: PhoneDeviceWidgetKind, music: DeviceWidgetMusic?,
+                            progress: DevicePlaybackProgress?, at now: Date) -> Date {
+        if kind == .system { return now.addingTimeInterval(900) }
+        guard music?.state == .ready, music?.isPlaying == true else { return now.addingTimeInterval(600) }
+        let earliest = now.addingTimeInterval(300)
+        guard let end = progress?.interval?.upperBound else { return earliest }
+        // Leave time for the source and hub to observe the transition.
+        return min(now.addingTimeInterval(480), max(earliest, end.addingTimeInterval(8)))
+    }
+}
+
+struct DevicePlaybackProgress {
+    let position: TimeInterval
+    let duration: TimeInterval
+    let interval: ClosedRange<Date>?
+
+    func elapsed(at date: Date) -> TimeInterval {
+        guard let interval else { return position }
+        return min(duration, max(0, date.timeIntervalSince(interval.lowerBound)))
     }
 }
 

@@ -19,6 +19,7 @@ private struct DeviceWidgetContent: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     private var compact: Bool { family == .systemSmall }
+    private var large: Bool { family == .systemLarge }
     private var branded: Bool { renderingMode == .fullColor }
     private var secondary: Color { branded ? PhonePalette.secondary : .secondary }
     private var title: LocalizedStringKey { entry.kind == .nowPlaying ? "Now Playing" : "System" }
@@ -27,16 +28,17 @@ private struct DeviceWidgetContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 5 : 8) {
             header
-            Spacer(minLength: 0)
             if let music = entry.music {
                 musicContent(music)
+                    .frame(maxHeight: .infinity)
             } else if let system = entry.system {
                 SystemWidgetMetrics(source: system, family: family)
+                    .frame(maxHeight: .infinity)
             } else {
                 Text(emptyMessage).font(.subheadline).foregroundStyle(secondary)
                     .lineLimit(4)
+                    .frame(maxHeight: .infinity, alignment: .leading)
             }
-            Spacer(minLength: 0)
             if entry.name != nil { footer }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -54,6 +56,10 @@ private struct DeviceWidgetContent: View {
             }
             if compact, let name = entry.name {
                 Text(name).lineLimit(1)
+                Spacer(minLength: 4)
+                if let artworkData = entry.music?.artwork {
+                    artwork(artworkData, size: 17)
+                }
             } else {
                 Text(title).lineLimit(1)
                 if let name = entry.name {
@@ -80,21 +86,30 @@ private struct DeviceWidgetContent: View {
     }
 
     private func musicContent(_ source: DeviceWidgetMusic) -> some View {
-        let artworkSize: CGFloat = compact ? 30 : (family == .systemLarge ? 108 : 66)
-        return Group {
+        Group {
             if compact {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        artwork(source.artwork, size: artworkSize)
-                        track(source)
+                    track(source)
+                    progressBar
+                    playback(source)
+                }
+            } else if large {
+                VStack(alignment: .leading, spacing: 8) {
+                    GeometryReader { geometry in
+                        let cover = min(geometry.size.width, geometry.size.height)
+                        artwork(source.artwork, size: cover)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
+                    track(source).fixedSize(horizontal: false, vertical: true)
+                    progressBar.fixedSize(horizontal: false, vertical: true)
                     playback(source)
                 }
             } else {
                 HStack(spacing: 12) {
-                    artwork(source.artwork, size: artworkSize)
+                    artwork(source.artwork, size: 66)
                     VStack(alignment: .leading, spacing: 5) {
                         track(source)
+                        progressBar
                         playback(source)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,19 +126,55 @@ private struct DeviceWidgetContent: View {
                     .lineLimit(2)
             } else {
                 Text(source.title)
-                    .font(compact ? .caption.weight(.semibold) : (family == .systemLarge ? .title2.weight(.semibold) : .headline))
-                    .lineLimit(family == .systemLarge ? 2 : 1)
+                    .font(compact ? .caption.weight(.semibold) : (large ? .title2.weight(.semibold) : .headline))
+                    .lineLimit(1)
+                    .minimumScaleFactor(compact ? 0.82 : 0.85)
                 if !source.artist.isEmpty {
                     Text(source.artist)
                         .font(compact ? .caption2 : .subheadline)
                         .foregroundStyle(secondary).lineLimit(1)
                 }
-                if family == .systemLarge, !source.album.isEmpty {
+                if large, !source.album.isEmpty {
                     Text(source.album).font(.caption).foregroundStyle(secondary).lineLimit(1)
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var progressBar: some View {
+        if let progress = entry.progress {
+            VStack(spacing: 3) {
+                if let interval = progress.interval {
+                    ProgressView(timerInterval: interval, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                } else {
+                    ProgressView(value: progress.position, total: progress.duration)
+                }
+                if large {
+                    HStack {
+                        if let interval = progress.interval {
+                            Text(timerInterval: interval, pauseTime: interval.upperBound, countsDown: false)
+                                .multilineTextAlignment(.leading)
+                        } else {
+                            Text(playbackTime(progress.elapsed(at: entry.date)))
+                        }
+                        Spacer(minLength: 4)
+                        Text(playbackTime(progress.duration))
+                    }
+                    .font(.caption2.monospacedDigit()).foregroundStyle(secondary)
+                }
+            }
+            .progressViewStyle(.linear)
+            .tint(branded ? PhonePalette.purple : .primary)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Playback progress")
+        }
+    }
+
+    private func playbackTime(_ seconds: TimeInterval) -> String {
+        let value = Int(seconds)
+        if value >= 3600 { return String(format: "%d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
+        return String(format: "%d:%02d", value / 60, value % 60)
     }
 
     private func artwork(_ data: Data?, size: CGFloat) -> some View {
@@ -165,8 +216,9 @@ private struct DeviceWidgetContent: View {
         if let request = entry.playback[action] {
             Button(intent: PerformMusicPlaybackIntent(request: request)) {
                 Image(systemName: icon)
-                    .font(.footnote.weight(.semibold))
-                    .frame(width: compact ? 32 : 43, height: compact ? 26 : 30)
+                    .font((large ? Font.body : .footnote).weight(.semibold))
+                    .frame(minWidth: compact ? 24 : 38, maxWidth: (compact || large) ? .infinity : 46)
+                    .frame(height: compact ? 24 : (large ? 38 : 28))
                     .foregroundStyle(branded ? PhonePalette.purple : .primary)
                     .background(branded ? PhonePalette.control : Color.primary.opacity(0.10),
                                 in: RoundedRectangle(cornerRadius: 7))
@@ -227,139 +279,5 @@ private struct DeviceWidgetContent: View {
         case .unavailable: return "Playback unavailable"
         case .unconfirmed: return "Playback not confirmed"
         }
-    }
-}
-
-private struct SystemWidgetMetrics: View {
-    let source: DeviceWidgetSystem
-    let family: WidgetFamily
-    @Environment(\.widgetRenderingMode) private var renderingMode
-
-    private var branded: Bool { renderingMode == .fullColor }
-
-    var body: some View {
-        if family == .systemMedium {
-            HStack(spacing: 10) {
-                ForEach(metrics) { metric in column(metric) }
-            }
-        } else if family == .systemLarge && source.drives.count > 1 {
-            ViewThatFits(in: .vertical) {
-                VStack(alignment: .leading, spacing: 12) {
-                    rows
-                    ForEach(Array(source.drives.dropFirst().prefix(2).enumerated()), id: \.offset) { _, drive in
-                        extraDrive(drive)
-                    }
-                }
-                rows
-            }
-        } else {
-            rows
-        }
-    }
-
-    private var rows: some View {
-        VStack(spacing: family == .systemSmall ? 4 : 12) {
-            ForEach(metrics) { metric in row(metric) }
-        }
-    }
-
-    private var metrics: [Metric] {
-        let drive = PhoneDeviceWidgetPresentation.disk(in: source)
-        let cpu = SystemMetricFraction.cpu(source.cpuPercent)
-        let ram = SystemMetricFraction.used(source.memoryUsedBytes, total: source.memoryTotalBytes)
-        let disk = SystemMetricFraction.driveUsed(free: drive?.freeBytes, total: drive?.totalBytes)
-        return [
-            Metric(name: "CPU", icon: "cpu", tint: PhonePalette.monitoring, fraction: cpu,
-                   reading: cpu.map { $0.formatted(.percent.precision(.fractionLength(0))) }, detail: "utilization"),
-            Metric(name: "RAM", icon: "memorychip", tint: PhonePalette.purple, fraction: ram,
-                   reading: (ram == nil ? nil : source.memoryUsedBytes).map(bytes), detail: "used"),
-            Metric(name: "Disk", icon: "internaldrive", tint: PhonePalette.working, fraction: disk,
-                   reading: (disk == nil ? nil : drive?.freeBytes).map(bytes), detail: "free"),
-        ]
-    }
-
-    private func column(_ metric: Metric) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            label(metric)
-            Text(metric.reading ?? "—")
-                .font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-            bar(metric)
-            Text(metric.reading == nil ? "No reading" : metric.detail)
-                .font(.caption2).foregroundStyle(branded ? PhonePalette.secondary : .secondary).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func row(_ metric: Metric) -> some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 4) {
-                label(metric)
-                Spacer(minLength: 0)
-                Text(metric.reading ?? "—").monospacedDigit().lineLimit(1)
-                if metric.reading != nil, metric.name != "CPU" {
-                    Text(metric.detail).font(.caption2).foregroundStyle(branded ? PhonePalette.secondary : .secondary).lineLimit(1)
-                }
-            }
-            .font(family == .systemSmall ? .caption : .subheadline)
-            if family != .systemSmall { bar(metric) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(metric.name))
-        .accessibilityValue(Text(metric.reading.map { "\($0) \(metric.detail)" } ?? "No reading"))
-    }
-
-    private func extraDrive(_ drive: DeviceWidgetDrive) -> some View {
-        HStack(spacing: 5) {
-            Text(drive.name).lineLimit(1)
-            Spacer(minLength: 0)
-            if SystemMetricFraction.driveUsed(free: drive.freeBytes, total: drive.totalBytes) != nil, let free = drive.freeBytes {
-                Text("\(bytes(free)) free").monospacedDigit().lineLimit(1)
-            } else {
-                Text("No reading").lineLimit(1)
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(branded ? PhonePalette.secondary : .secondary)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func label(_ metric: Metric) -> some View {
-        Label {
-            Text(metric.name).lineLimit(1)
-        } icon: {
-            Image(systemName: metric.icon)
-                .foregroundStyle(branded ? metric.tint : .primary)
-                .widgetAccentable()
-                .accessibilityHidden(true)
-        }
-        .font(.caption.weight(.semibold))
-    }
-
-    private func bar(_ metric: Metric) -> some View {
-        GeometryReader { geometry in
-            Capsule().fill(branded ? PhonePalette.rule : Color.primary.opacity(0.12))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(branded ? metric.tint : Color.primary)
-                        .frame(width: geometry.size.width * (metric.fraction ?? 0))
-                        .widgetAccentable()
-                }
-        }
-        .frame(height: 4)
-        .accessibilityHidden(true)
-    }
-
-    private func bytes(_ value: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .decimal)
-    }
-
-    private struct Metric: Identifiable {
-        let name: String
-        let icon: String
-        let tint: Color
-        let fraction: Double?
-        let reading: String?
-        let detail: String
-        var id: String { name }
     }
 }

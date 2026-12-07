@@ -18,6 +18,9 @@ struct DeviceWidgetEntry: TimelineEntry {
 
     var name: String? { music?.name ?? system?.name }
     var observedAt: Date? { music?.observedAt ?? system?.observedAt }
+    var progress: DevicePlaybackProgress? {
+        music.flatMap { PhoneDeviceWidgetPresentation.progress(for: $0, connection: connection) }
+    }
     var sourceState: RemoteSourceState? {
         guard let state = music?.state ?? system?.state else { return nil }
         return PhoneDeviceWidgetPresentation.sourceState(state, connection: connection, observedAt: observedAt,
@@ -55,10 +58,12 @@ struct DeviceWidgetEntry: TimelineEntry {
     static func example(kind: PhoneDeviceWidgetKind, at now: Date = Date()) -> Self {
         let id = UUID()
         let music = DeviceWidgetMusic(hostID: "local", name: "Studio", observedAt: now, state: .ready,
-                                      title: "Blue Hours", artist: "Juniper Lane", isPlaying: true)
+                                      title: "Blue Hours", artist: "Juniper Lane", album: "Evening Light",
+                                      isPlaying: true, position: 80, duration: 238)
         let system = DeviceWidgetSystem(hostID: "local", name: "Studio", observedAt: now, state: .ready, cpuPercent: 24,
                                         memoryUsedBytes: 13_000_000_000, memoryTotalBytes: 32_000_000_000,
-                                        drives: [DeviceWidgetDrive(name: "Startup disk", freeBytes: 238_000_000_000, totalBytes: 1_000_000_000_000)])
+                                        drives: [DeviceWidgetDrive(name: "Startup disk", freeBytes: 238_000_000_000, totalBytes: 1_000_000_000_000),
+                                                 DeviceWidgetDrive(name: "Archive", freeBytes: 1_440_000_000_000, totalBytes: 2_000_000_000_000)])
         let snapshot = PhoneDeviceWidgetSnapshot(generation: nil, state: .current,
                                                  feed: DeviceWidgetFeed(publisherID: id, generatedAt: now, music: [music], systems: [system]))
         var example = make(kind: kind, snapshot: snapshot, selection: DeviceWidgetHostID.make(publisherID: id, hostID: "local"), at: now)
@@ -82,8 +87,9 @@ struct DeviceWidgetTimelineProvider<Configuration: DeviceWidgetConfiguration>: A
         if snapshot.revokedPairing { WidgetCenter.shared.reloadAllTimelines() }
         let now = Date()
         let entry = DeviceWidgetEntry.make(kind: Configuration.kind, snapshot: snapshot, selection: configuration.selectedHostID, at: now)
-        let refreshInterval: TimeInterval = entry.awaitingPlaybackObservation && entry.sourceState == .ready ? 15 : 900
-        let refresh = now.addingTimeInterval(refreshInterval)
+        let refresh = entry.awaitingPlaybackObservation && entry.sourceState == .ready
+            ? now.addingTimeInterval(15)
+            : PhoneDeviceWidgetPresentation.refreshDate(kind: entry.kind, music: entry.music, progress: entry.progress, at: now)
         var dates = Set<Date>()
         if let observedAt = entry.observedAt {
             if entry.sourceState == .ready {

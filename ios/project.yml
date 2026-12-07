@@ -6,7 +6,7 @@ options:
 packages:
   FleetBridge:
     url: https://github.com/anandman/fleetbridge.git
-    revision: 740b3883286673ef911d2f2397f0b7a73a47f0dc
+    revision: 39ab2778ae762767298cc91f93cd228ad35788c7
 configFiles:
   Debug: Config/Signing.xcconfig
   Release: Config/Signing.xcconfig
@@ -16,7 +16,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: '1,2'
     MARKETING_VERSION: '1.0.8'
-    CURRENT_PROJECT_VERSION: '9'
+    CURRENT_PROJECT_VERSION: '10'
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   Commandore:

@@ -29,12 +29,37 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         XCTAssertNil(PhoneDeviceWidgetArtwork.thumbnail(Data([0, 1, 2]), maxPixelSize: 180))
     }
 
-    func testPrimaryDiskFollowsPublisherOrder() {
-        let source = DeviceWidgetSystem(hostID: "local", name: "Studio", state: .ready, drives: [
-            DeviceWidgetDrive(name: "Startup disk", freeBytes: 25, totalBytes: 100),
-            DeviceWidgetDrive(name: "Home", freeBytes: 5, totalBytes: 10),
-        ])
-        XCTAssertEqual(PhoneDeviceWidgetPresentation.disk(in: source)?.freeBytes, 25)
+    func testMusicProgressUsesObservationTimeAndFreezesWhenPlaybackIsNotCurrent() throws {
+        let observedAt = Date(timeIntervalSinceReferenceDate: 10_000)
+        func progress(isPlaying: Bool, connection: PhoneConnectionState = .current) throws -> DevicePlaybackProgress {
+            let source = DeviceWidgetMusic(hostID: "player", name: "Studio", observedAt: observedAt,
+                                           state: .ready, title: "Track", isPlaying: isPlaying, position: 30, duration: 240)
+            return try XCTUnwrap(PhoneDeviceWidgetPresentation.progress(for: source, connection: connection))
+        }
+        let playing = try progress(isPlaying: true)
+        XCTAssertEqual(playing.interval?.lowerBound, observedAt.addingTimeInterval(-30))
+        XCTAssertEqual(playing.interval?.upperBound, observedAt.addingTimeInterval(210))
+        XCTAssertEqual(playing.elapsed(at: observedAt.addingTimeInterval(20)), 50)
+        XCTAssertEqual(playing.elapsed(at: observedAt.addingTimeInterval(300)), 240)
+        let paused = try progress(isPlaying: false)
+        XCTAssertNil(paused.interval)
+        XCTAssertEqual(paused.elapsed(at: observedAt.addingTimeInterval(20)), 30)
+        XCTAssertNil(try progress(isPlaying: true, connection: .offline).interval)
+    }
+
+    func testMusicRefreshFollowsTrackBoundariesWhileSystemKeepsItsCadence() {
+        let now = Date(timeIntervalSinceReferenceDate: 10_000)
+        let active = DeviceWidgetMusic(hostID: "player", name: "Studio", observedAt: now, state: .ready,
+                                       title: "Track", isPlaying: true, position: 10, duration: 360)
+        let progress = PhoneDeviceWidgetPresentation.progress(for: active, connection: .current)
+        let trackRefresh = PhoneDeviceWidgetPresentation.refreshDate(kind: .nowPlaying, music: active, progress: progress, at: now)
+        XCTAssertGreaterThanOrEqual(trackRefresh, now.addingTimeInterval(350))
+        XCTAssertLessThanOrEqual(trackRefresh, now.addingTimeInterval(370))
+        let paused = DeviceWidgetMusic(hostID: "player", name: "Studio", observedAt: now, state: .ready, title: "Track")
+        XCTAssertEqual(PhoneDeviceWidgetPresentation.refreshDate(kind: .nowPlaying, music: paused, progress: nil, at: now),
+                       now.addingTimeInterval(600))
+        XCTAssertEqual(PhoneDeviceWidgetPresentation.refreshDate(kind: .system, music: nil, progress: nil, at: now),
+                       now.addingTimeInterval(900))
     }
 
     func testControlsRequireFreshObservationAndPermission() {
