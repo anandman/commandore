@@ -1,6 +1,6 @@
 # Commandore on your iPhone or iPad
 
-The companion is built from source and installed directly on iPhone or iPad (iOS/iPadOS 17+), with medium and large Home Screen Agent widgets and a full-width extra-large option on iPad. The app and its extensions share the portable FleetBridgeCore models. Remote collectors keep using SSH.
+The companion is built from source and installed directly on iPhone or iPad (iOS/iPadOS 17+), with Agents, Now Playing and System Home Screen widgets. Agents has medium and large sizes and a full-width extra-large option on iPad. The app and its extensions share the portable FleetBridgeCore models. Remote collectors keep using SSH.
 
 The iPad app supports portrait and landscape. All widget sizes use the same pairing and session links. Extra-large uses two columns and shows up to twelve sessions. On iOS/iPadOS 27+, the app also supports Apple's tall extra-large portrait family where the system offers it; Apple documents that family for Today View on iPad. WidgetKit does not offer an arbitrary full-width, double-height Home Screen size.
 
@@ -84,7 +84,7 @@ Changing alert preferences requires reaching the publishing Mac. If removal is p
 5. Show the private pairing code. In the companion app choose **Scan pairing code**. The code grants viewing access to selected widgets and, when **Allow Agent controls** is enabled on the Mac, review/manual Blocked controls. Keep it private.
 6. Add the **Agents** widget using the steps below.
 
-The display Mac must stay awake and signed in. FleetBridge starts at login and restarts after a crash; it keeps collecting and publishing when Wokintosh closes. Source-side native Music/Calendar readers still need Wokintosh on their source Mac. A sleeping or paused service cannot answer requests. Your iPhone or iPad needs its Tailscale connection. There is no public relay, iCloud sync, provider command endpoint, or keep-awake change.
+The display Mac must stay awake and signed in. FleetBridge starts at login and restarts after a crash; it keeps collecting and publishing when Wokintosh closes. On a source Mac, enable native Music or Calendar in FleetBridge Sources to publish those readings. A sleeping or paused service cannot answer requests. Your iPhone or iPad needs its Tailscale connection. There is no public relay, iCloud sync, provider command endpoint, or keep-awake change.
 
 ## Add the Home Screen widget
 
@@ -97,6 +97,16 @@ The display Mac must stay awake and signed in. FleetBridge starts at login and r
 Choose the widget’s sort and filter in **Edit Widget**. **Follow App** uses the settings for its selected list. A specific sort or filter applies to just that widget. **Needs attention** includes Needs You and Blocked. Use Commandore **Settings → Display** to choose how long Done sessions stay in the main list. Older unread sessions remain available through Earlier Done.
 
 These Home Screen controls follow [Apple's iPad widget instructions](https://support.apple.com/en-ie/guide/ipad/ipadb0de8630/27/ipados/27). For the tall option on iPadOS 27+, swipe right to Today View and use its widget gallery. See Apple's [extra-large](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralarge) and [extra-large portrait](https://developer.apple.com/documentation/widgetkit/widgetfamily/systemextralargeportrait) families for platform availability. Compact sizes and larger text may show fewer rows with an overflow count. USB is unnecessary after installation. Keep Tailscale connected and the publishing Mac awake/signed in; FleetBridge runs independently of Wokintosh. Refresh timing remains controlled by iPadOS; the widget's **As of** time shows the age of its source data.
+
+## Add Now Playing and System widgets
+
+1. On the publishing Mac, open Wokintosh **Settings → iPhone & iPad** and select which machines to share for **Now Playing** and for **System**. To share Now Playing from a source Mac, enable it in that machine’s FleetBridge Sources settings.
+2. Open Commandore on your paired iPhone or iPad and tap **Refresh** to load the share lists.
+3. From the Home Screen widget gallery, add **Now Playing** or **System** in small, medium or large. Long-press each widget, choose **Edit Widget → Machine**, and pick its source.
+
+Now Playing shows the title, artist, and available album artwork. With FleetBridge 0.3.8 or later, its progress bar advances while the last reading says the track is playing. Now Playing asks to refresh sooner than System, around the expected end of a track where possible. iOS can delay track updates. Enable **Allow playback controls** on the publishing Mac and allow playback on the source to use play, pause, previous and next directly from the widget. A tap checks the selected source’s latest playback permission and state before sending a command. If the outcome is unconfirmed, check the player before trying again.
+
+System shows CPU utilization, RAM used, and free space on individually labeled disks. Each disk shown has its own usage bar. Larger widgets can fit more disks and show total capacities when space allows. Both widgets display the source observation time and mark stale or offline data.
 
 ## Review and status controls
 

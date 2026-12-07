@@ -12,7 +12,7 @@ Commandore connects to the independent FleetBridge service on your Mac. It owns 
 
 In Wokintosh Settings → iPhone & iPad, enable publishing and choose the service-owned **Fleet** list or another Agent list. Each list has independent machine/provider/helper/inactive/Done-collapse filters. Existing Commandore pairing and list IDs survive the migration. Keep the publishing Mac awake and signed in, with Tailscale connected.
 
-This is an **Alpha**. Native source-side Music and Calendar readers live in Wokintosh. Mobile machine/music views and in-app conversations are future work.
+This is an **Alpha**. FleetBridge Sources provides native Music and Calendar readings on macOS. On iPhone and iPad, Commandore adds Home Screen widgets for Now Playing and System.
 
 ## Commandore for macOS
 
@@ -40,7 +40,7 @@ For distribution, set `COMMANDORE_MAC_SIGNING_IDENTITY` to a Developer ID Applic
 
 ## Build for iPhone and iPad
 
-Use Xcode 27+, XcodeGen 2.46+, an Apple Account configured for development signing, and iOS/iPadOS 17+. The universal app includes medium/large widgets and full-width extra-large iPad sizes, plus the tall family on supported iPadOS versions. No TestFlight distribution is provided yet. See the [complete installation and widget guide](docs/INSTALL.md), including signing-account limits.
+Use Xcode 27+, XcodeGen 2.46+, an Apple Account configured for development signing, and iOS/iPadOS 17+. Now Playing and System support small, medium and large Home Screen sizes. Agents supports medium, large and full-width extra-large on iPad, plus the tall family on supported iPadOS versions. No TestFlight distribution is provided yet. See the [complete installation and widget guide](docs/INSTALL.md), including signing-account limits.
 
     git clone https://github.com/anandman/commandore.git
     cd commandore
@@ -65,6 +65,8 @@ Before installing, the script validates the signed app, widget and notification 
 3. Open Commandore Settings, choose Scan pairing code, or paste the code. Allow Agent controls on the publisher if you want review/status actions.
 4. Add Commandore → Agents from the Home Screen widget gallery and select the desired published list if prompted.
 5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list. Commandore can show the agent name and a short verified status while the app is closed. The device decrypts the preview with the existing pairing key. Tap a routed alert to see that session in Commandore. Generic alerts refresh the list.
+
+To add **Now Playing** or **System**, first select which machines to publish in Wokintosh **Settings → iPhone & iPad** on the publishing Mac. Refresh Commandore, add either widget from the Home Screen gallery, then long-press it and pick **Edit Widget → Machine**. Each widget has its own selection. Now Playing can also control a shared player when you allow playback controls on the publishing Mac and the source supports them. System shows CPU usage, RAM used and disk space free.
 
 Commandore has a different identity from the retired Wokintosh companion, so moving from that old app requires fresh pairing/widgets. Updates within Commandore retain its existing Keychain, App Group, pairing and widget selections.
 
