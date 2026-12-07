@@ -30,12 +30,12 @@ struct SystemWidgetMetrics: View {
                 compactRows(processor, disks: disks, limit: 1, showsBars: false)
             }
         default:
+            let count = min(disks.count, 6)
             ViewThatFits(in: .vertical) {
-                let limits = (1...min(disks.count, 6)).reversed()
-                ForEach(Array(limits), id: \.self) { limit in
-                    expanded(processor, disks: disks, limit: limit)
-                }
-                columns(processor, disks: disks, limit: 2)
+                metricGrid(processor, disks: disks, limit: count, roomy: true)
+                metricGrid(processor, disks: disks, limit: count)
+                metricGrid(processor, disks: disks, limit: min(count, 4))
+                columns(processor, disks: disks, limit: min(count, 2))
                 compactRows(processor, disks: disks, limit: 1, showsBars: false)
             }
         }
@@ -113,66 +113,80 @@ struct SystemWidgetMetrics: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func expanded(_ processor: [Metric], disks: [Metric], limit: Int) -> some View {
-        let roomy = limit <= 3
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 16) {
-                ForEach(processor.indices, id: \.self) { index in
-                    gauge(processor[index], expanded: true, roomy: roomy)
-                        .frame(maxWidth: .infinity)
-                }
+    private func metricGrid(_ processor: [Metric], disks: [Metric], limit: Int, roomy: Bool = false) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: roomy ? 10 : 6) {
+            GridRow {
+                gridGauge(processor[0], roomy: roomy)
+                gridGauge(processor[1], roomy: roomy)
             }
-            Divider()
-            ForEach(disks.prefix(limit).indices, id: \.self) { index in
-                gauge(disks[index], expanded: true, roomy: roomy)
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(Array(stride(from: 0, to: limit, by: 2)), id: \.self) { index in
+                GridRow {
+                    gridGauge(disks[index], roomy: roomy)
+                    if index + 1 < limit {
+                        gridGauge(disks[index + 1], roomy: roomy)
+                    }
+                }
             }
             overflow(disks.count - limit)
         }
-        .padding(.vertical, roomy ? 5 : 0)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func gauge(_ metric: Metric, expanded: Bool = false, roomy: Bool = false, compactReading: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: roomy ? 7 : (expanded ? 5 : 3)) {
-            if roomy {
-                readout(metric, prominent: true)
-            } else if expanded, let capacity = metric.capacity, let reading = metric.reading {
-                ViewThatFits(in: .horizontal) {
-                    readout(metric, reading: "\(reading) / \(capacity)")
-                        .fixedSize(horizontal: true, vertical: false)
-                    readout(metric)
-                }
-            } else {
-                readout(metric, reading: compactReading ? metric.compactReading : nil)
+    private func gridGauge(_ metric: Metric, roomy: Bool) -> some View {
+        VStack(alignment: .leading, spacing: roomy ? 4 : 2) {
+            HStack(spacing: 4) {
+                metricIcon(metric)
+                Text(metric.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            bar(metric, height: roomy ? 8 : (expanded ? 6 : 4))
+            Text(metric.reading ?? "—")
+                .font((roomy ? Font.subheadline : .caption).monospacedDigit())
+                .foregroundStyle(metric.reading == nil ? secondary : .primary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            bar(metric, height: roomy ? 6 : 4)
             if roomy, let capacity = metric.capacity {
-                Text("of \(capacity) total").font(.caption2).foregroundStyle(secondary).lineLimit(1)
+                Text("of \(capacity) total")
+                    .font(.caption2).foregroundStyle(secondary).lineLimit(1)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(metric.name)
+        .accessibilityValue(metric.accessibilityReading)
+    }
+
+    private func gauge(_ metric: Metric, compactReading: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            readout(metric, reading: compactReading ? metric.compactReading : nil)
+            bar(metric, height: 4)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(metric.name)
         .accessibilityValue(metric.accessibilityReading)
     }
 
-    private func readout(_ metric: Metric, compact: Bool = false, prominent: Bool = false, reading: String? = nil) -> some View {
+    private func readout(_ metric: Metric, compact: Bool = false, reading: String? = nil) -> some View {
         HStack(spacing: compact ? 3 : 4) {
-            Image(systemName: metric.icon)
-                .font(.caption2.weight(.semibold))
-                .frame(width: 12)
-                .foregroundStyle(branded ? metric.color : .primary)
-                .widgetAccentable()
+            metricIcon(metric)
             Text(compact ? metric.compactName ?? metric.name : metric.name)
-                .font((compact ? Font.caption2 : (prominent ? .subheadline : .caption)).weight(.semibold))
+                .font((compact ? Font.caption2 : .caption).weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             Text(reading ?? (compact ? metric.compactReading : nil) ?? metric.reading ?? "—")
-                .font((compact ? Font.caption2 : (prominent ? .subheadline : .caption)).monospacedDigit())
+                .font((compact ? Font.caption2 : .caption).monospacedDigit())
                 .foregroundStyle(metric.reading == nil ? secondary : .primary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
+    }
+
+    private func metricIcon(_ metric: Metric) -> some View {
+        Image(systemName: metric.icon)
+            .font(.caption2.weight(.semibold))
+            .frame(width: 12)
+            .foregroundStyle(branded ? metric.color : .primary)
+            .widgetAccentable()
     }
 
     private func bar(_ metric: Metric, height: CGFloat) -> some View {
