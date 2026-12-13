@@ -3,7 +3,7 @@ import Foundation
 
 protocol PhoneDeviceWidgetFetching: Sendable {
     func fetchDeviceWidgets(_ pairing: PhonePairing) async throws -> DeviceWidgetFeed
-    func performMusic(_ command: MobileMusicCommand, pairing: PhonePairing) async throws
+    func performMusic(_ command: MobileMusicCommand, pairing: PhonePairing) async throws -> DeviceWidgetFeed?
 }
 
 extension PhoneFeedClient: PhoneDeviceWidgetFetching {}
@@ -37,6 +37,7 @@ enum PhonePlaybackNotice: String, Codable, Sendable {
 
 private struct PlaybackRecord: Codable, Sendable {
     var attemptedObservation: Date?
+    var receiptReceivedAt: Date?
     var notice: PhonePlaybackNotice?
     var noticeUntil: Date?
 }
@@ -104,11 +105,15 @@ struct PhoneDeviceWidgetRepository: Sendable {
         try coordinator.withLock { try contextLocked()?.generation == generation }
     }
 
-    func refresh(acknowledgingPlaybackError: Bool = false) async throws -> PhoneDeviceWidgetSnapshot {
+    func refresh(acknowledgingPlaybackError: Bool = false,
+                 preferringRecentPlaybackFor selection: String? = nil) async throws -> PhoneDeviceWidgetSnapshot {
         let start: (PairingContext, UUID)? = try coordinator.withLock {
             guard let context = try contextLocked() else { return nil }
             var cache = loadLocked(generation: context.generation)
-            guard cache.pendingPlayback(at: Date()) == nil else { return nil }
+            let now = Date()
+            guard cache.pendingPlayback(at: now) == nil else { return nil }
+            if let selection, let receivedAt = cache.playback[selection]?.receiptReceivedAt,
+               !cache.offline, (0..<5).contains(now.timeIntervalSince(receivedAt)) { return nil }
             let request = UUID()
             cache.requestID = request
             try saveLocked(cache)
@@ -165,6 +170,7 @@ struct PhoneDeviceWidgetRepository: Sendable {
 
         var verified = false
         let confirmedFeed: DeviceWidgetFeed?
+        var receivedObservation = false
         do {
             let feed = try await client.fetchDeviceWidgets(context.pairing)
             let observedAt = try coordinator.withLock {
@@ -182,14 +188,24 @@ struct PhoneDeviceWidgetRepository: Sendable {
                 // Consume the observation before sending. A lost response must not replay a skip.
                 var record = cache.playback[receipt.selection] ?? PlaybackRecord()
                 record.attemptedObservation = observedAt
+                record.receiptReceivedAt = nil
                 cache.playback[receipt.selection] = record
                 try saveLocked(cache)
                 return observedAt
             }
             verified = true
-            try await client.performMusic(receipt.command, pairing: context.pairing)
-            confirmedFeed = try await confirmPlayback(receipt, after: observedAt, pairing: context.pairing,
-                                                      timeout: confirmationTimeout)
+            let response = try await client.performMusic(receipt.command, pairing: context.pairing)
+            if let response, let reading = DeviceWidgetHostID.music(receipt.selection, in: response),
+               reading.state == .ready, let sampledAt = reading.observedAt, sampledAt > observedAt,
+               confirmsPlayback(receipt.action, source: reading) {
+                confirmedFeed = DeviceWidgetFeed(publisherID: feed.publisherID, generatedAt: response.generatedAt,
+                                                 music: feed.music.map { $0.hostID == reading.hostID ? reading : $0 },
+                                                 systems: feed.systems)
+                receivedObservation = true
+            } else {
+                confirmedFeed = try await confirmPlayback(receipt, after: observedAt, pairing: context.pairing,
+                                                          timeout: confirmationTimeout)
+            }
         } catch {
             try coordinator.withLock {
                 var cache = try actionCacheLocked(context: context, id: id)
@@ -216,6 +232,7 @@ struct PhoneDeviceWidgetRepository: Sendable {
             var cache = try actionCacheLocked(context: context, id: id)
             cache.lease = nil
             if let confirmedFeed { cache.apply(confirmedFeed) }
+            if receivedObservation { cache.playback[receipt.selection, default: PlaybackRecord()].receiptReceivedAt = Date() }
             cache.recordNotice(nil, for: receipt.selection, at: Date())
             try saveLocked(cache)
         }
