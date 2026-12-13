@@ -199,7 +199,7 @@ private struct DeviceWidgetContent: View {
     }
 
     @ViewBuilder private func playback(_ source: DeviceWidgetMusic) -> some View {
-        if !entry.playback.isEmpty {
+        if !entry.playback.isEmpty || (entry.awaitingPlaybackObservation && entry.sourceState == .ready) {
             HStack(spacing: compact ? 4 : 7) {
                 control(.previous, icon: "backward.end.fill", title: "Previous track")
                 if source.isPlaying {
@@ -213,21 +213,21 @@ private struct DeviceWidgetContent: View {
     }
 
     @ViewBuilder private func control(_ action: NowPlayingAction, icon: String, title: LocalizedStringKey) -> some View {
+        let label = Image(systemName: icon)
+            .font((large ? Font.body : .footnote).weight(.semibold))
+            .frame(minWidth: compact ? 24 : 38, maxWidth: (compact || large) ? .infinity : 46)
+            .frame(height: compact ? 24 : (large ? 38 : 28))
+            .foregroundStyle(branded ? PhonePalette.purple : .primary)
+            .background(branded ? PhonePalette.control : Color.primary.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+            .widgetAccentable()
         if let request = entry.playback[action] {
-            Button(intent: PerformMusicPlaybackIntent(request: request)) {
-                Image(systemName: icon)
-                    .font((large ? Font.body : .footnote).weight(.semibold))
-                    .frame(minWidth: compact ? 24 : 38, maxWidth: (compact || large) ? .infinity : 46)
-                    .frame(height: compact ? 24 : (large ? 38 : 28))
-                    .foregroundStyle(branded ? PhonePalette.purple : .primary)
-                    .background(branded ? PhonePalette.control : Color.primary.opacity(0.10),
-                                in: RoundedRectangle(cornerRadius: 7))
-                    .contentShape(Rectangle())
-                    .widgetAccentable()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(title)
-            .invalidatableContent()
+            Button(intent: PerformMusicPlaybackIntent(request: request)) { label }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+        } else {
+            label.opacity(0.5).accessibilityHidden(true)
         }
     }
 
@@ -237,11 +237,13 @@ private struct DeviceWidgetContent: View {
                 Text(noticeLabel(notice)).font(.caption2.weight(.medium))
                     .foregroundStyle(branded ? PhonePalette.attention : .primary)
                     .widgetAccentable().lineLimit(1)
-            } else if entry.awaitingPlaybackObservation && entry.sourceState == .ready {
-                Text("Updating playback…").font(.caption2).foregroundStyle(secondary).lineLimit(1)
             }
             HStack(spacing: 3) {
-                Text(sourceLabel).lineLimit(1)
+                if entry.notice == nil && entry.awaitingPlaybackObservation && entry.sourceState == .ready {
+                    Text("Updating…").lineLimit(1)
+                } else {
+                    Text(sourceLabel).lineLimit(1)
+                }
                 if let observedAt = entry.observedAt {
                     Text(observedAt, style: .time).lineLimit(1)
                         .accessibilityLabel(observedAt.formatted(date: .abbreviated, time: .shortened))

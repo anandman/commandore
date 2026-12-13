@@ -136,14 +136,11 @@ struct PerformMusicPlaybackIntent: AppIntent {
     init(request: String) { self.request = request }
 
     func perform() async throws -> some IntentResult {
-        defer { WidgetCenter.shared.reloadTimelines(ofKind: PhoneDeviceWidgetKind.nowPlaying.rawValue) }
         guard request.utf8.count <= 2048,
               let receipt = try? JSONDecoder().decode(PhoneMusicPlaybackReceipt.self, from: Data(request.utf8)),
               let repository = try? PhoneDeviceWidgetRepository.live() else { return .result() }
         do {
             try await repository.perform(receipt)
-            // A successful command can reach the player before its next FleetBridge observation.
-            try? await Task.sleep(for: .seconds(8))
         } catch PhoneFetchError.unauthorized {
             WidgetCenter.shared.reloadAllTimelines()
         } catch {

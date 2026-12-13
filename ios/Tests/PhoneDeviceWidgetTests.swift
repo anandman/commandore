@@ -162,6 +162,37 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         XCTAssertNotNil(try widgets.snapshot().playbackNotice(publisherID: fixture.publisher, hostID: "local", at: Date()))
     }
 
+    func testPlayCachesTheConfirmedPlayingObservationBeforeReturning() async throws {
+        let fixture = try Fixture(isPlaying: false)
+        defer { fixture.cleanUp() }
+        let originalSource = fixture.feed.music[0]
+        let originalDate = try XCTUnwrap(originalSource.observedAt)
+        let pausedDate = originalDate.addingTimeInterval(1)
+        let playingDate = originalDate.addingTimeInterval(2)
+        let paused = DeviceWidgetMusic(hostID: "local", name: "Studio", observedAt: pausedDate, state: .ready,
+                                       title: "Track", artist: "Artist", isPlaying: false, controlID: fixture.controlID)
+        let playing = DeviceWidgetMusic(hostID: "local", name: "Studio", observedAt: playingDate, state: .ready,
+                                        title: "Track", artist: "Artist", isPlaying: true, controlID: fixture.controlID)
+        let client = RecordingDeviceWidgetClient(feed: fixture.feed, followUp: [
+            fixture.feed,
+            DeviceWidgetFeed(publisherID: fixture.publisher, generatedAt: pausedDate, music: [paused]),
+            DeviceWidgetFeed(publisherID: fixture.publisher, generatedAt: playingDate, music: [playing])
+        ])
+        let widgets = PhoneDeviceWidgetRepository(phone: fixture.phone, client: client)
+        let original = try await widgets.refresh()
+        let receipt = try XCTUnwrap(original.playbackReceipt(for: originalSource, action: .play, at: Date()))
+
+        try await widgets.perform(receipt)
+
+        let snapshot = try widgets.snapshot()
+        let shown = try XCTUnwrap(snapshot.feed?.music.first)
+        XCTAssertTrue(shown.isPlaying)
+        XCTAssertEqual(shown.observedAt, playingDate)
+        XCTAssertNotNil(snapshot.playbackReceipt(for: shown, action: .pause, at: Date()))
+        let commands = await client.commands
+        XCTAssertEqual(commands, [receipt.command])
+    }
+
     func testAConfirmedActionWaitsForANewerObservationBeforeOfferingControlsAgain() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
@@ -169,7 +200,7 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         let widgets = PhoneDeviceWidgetRepository(phone: fixture.phone, client: client)
         let original = try await widgets.refresh()
         let receipt = try fixture.receipt(in: original)
-        try await widgets.perform(receipt)
+        try await widgets.perform(receipt, confirmationTimeout: .milliseconds(20))
 
         let consumed = try widgets.snapshot()
         XCTAssertNil(consumed.playbackReceipt(for: fixture.feed.music[0], action: .next, at: Date()))
@@ -197,7 +228,7 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         let widgets = PhoneDeviceWidgetRepository(phone: fixture.phone, client: client)
         let snapshot = try await widgets.refresh()
         let receipt = try fixture.receipt(in: snapshot)
-        try await widgets.perform(receipt)
+        try await widgets.perform(receipt, confirmationTimeout: .zero)
 
         await client.update(DeviceWidgetFeed(publisherID: fixture.publisher, generatedAt: Date()))
         _ = try await widgets.refresh()
@@ -220,14 +251,14 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         let phone: PhoneRepository
         let feed: DeviceWidgetFeed
 
-        init() throws {
+        init(isPlaying: Bool = true) throws {
             pairing = try PhonePairing(endpoint: "https://hub.example.ts.net:9443/wokintosh/v1/widgets",
                                        token: String(repeating: "A", count: 43))
             phone = PhoneRepository(cache: PhoneSnapshotCache(directory: root), credentials: DeviceWidgetTestCredentials(),
                                     client: PhoneFeedClient())
             let now = Date()
             let source = DeviceWidgetMusic(hostID: "local", name: "Studio", observedAt: now, state: .ready, title: "Track",
-                                           artist: "Artist", isPlaying: true, controlID: controlID)
+                                           artist: "Artist", isPlaying: isPlaying, controlID: controlID)
             feed = DeviceWidgetFeed(publisherID: publisher, generatedAt: now, music: [source])
             try phone.pair(pairing)
         }
@@ -250,15 +281,20 @@ private final class DeviceWidgetTestCredentials: PhoneCredentialStore, @unchecke
 private actor RecordingDeviceWidgetClient: PhoneDeviceWidgetFetching {
     private var feed: DeviceWidgetFeed
     private let failure: URLError?
+    private var followUp: [DeviceWidgetFeed]
     private(set) var commands: [MobileMusicCommand] = []
 
-    init(feed: DeviceWidgetFeed, failure: URLError? = nil) {
+    init(feed: DeviceWidgetFeed, failure: URLError? = nil, followUp: [DeviceWidgetFeed] = []) {
         self.feed = feed
         self.failure = failure
+        self.followUp = followUp
     }
 
     func update(_ feed: DeviceWidgetFeed) { self.feed = feed }
-    func fetchDeviceWidgets(_ pairing: PhonePairing) async throws -> DeviceWidgetFeed { feed }
+    func fetchDeviceWidgets(_ pairing: PhonePairing) async throws -> DeviceWidgetFeed {
+        if !commands.isEmpty, !followUp.isEmpty { feed = followUp.removeFirst() }
+        return feed
+    }
     func performMusic(_ command: MobileMusicCommand, pairing: PhonePairing) async throws {
         commands.append(command)
         if let failure { throw failure }

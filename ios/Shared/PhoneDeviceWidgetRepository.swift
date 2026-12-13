@@ -140,7 +140,7 @@ struct PhoneDeviceWidgetRepository: Sendable {
         }
     }
 
-    func perform(_ receipt: PhoneMusicPlaybackReceipt) async throws {
+    func perform(_ receipt: PhoneMusicPlaybackReceipt, confirmationTimeout: Duration = .seconds(12)) async throws {
         let id = UUID()
         let context = try coordinator.withLock {
             let now = Date()
@@ -164,9 +164,10 @@ struct PhoneDeviceWidgetRepository: Sendable {
         }
 
         var verified = false
+        let confirmedFeed: DeviceWidgetFeed?
         do {
             let feed = try await client.fetchDeviceWidgets(context.pairing)
-            try coordinator.withLock {
+            let observedAt = try coordinator.withLock {
                 try Task.checkCancellation()
                 var cache = try actionCacheLocked(context: context, id: id)
                 cache.apply(feed)
@@ -183,9 +184,12 @@ struct PhoneDeviceWidgetRepository: Sendable {
                 record.attemptedObservation = observedAt
                 cache.playback[receipt.selection] = record
                 try saveLocked(cache)
+                return observedAt
             }
             verified = true
             try await client.performMusic(receipt.command, pairing: context.pairing)
+            confirmedFeed = try await confirmPlayback(receipt, after: observedAt, pairing: context.pairing,
+                                                      timeout: confirmationTimeout)
         } catch {
             try coordinator.withLock {
                 var cache = try actionCacheLocked(context: context, id: id)
@@ -211,8 +215,52 @@ struct PhoneDeviceWidgetRepository: Sendable {
         try coordinator.withLock {
             var cache = try actionCacheLocked(context: context, id: id)
             cache.lease = nil
+            if let confirmedFeed { cache.apply(confirmedFeed) }
             cache.recordNotice(nil, for: receipt.selection, at: Date())
             try saveLocked(cache)
+        }
+    }
+
+    private func confirmPlayback(_ receipt: PhoneMusicPlaybackReceipt, after observedAt: Date,
+                                 pairing: PhonePairing, timeout: Duration) async throws -> DeviceWidgetFeed? {
+        guard timeout > .zero else { return nil }
+
+        // The command was accepted. Only read the feed while the player publishes its next observation.
+        return try await withThrowingTaskGroup(of: DeviceWidgetFeed?.self) { group in
+            group.addTask {
+                while !Task.isCancelled {
+                    do {
+                        let feed = try await client.fetchDeviceWidgets(pairing)
+                        // If sharing changed, use the authoritative feed to remove the old controls.
+                        guard let source = DeviceWidgetHostID.music(receipt.selection, in: feed),
+                              source.state == .ready else { return feed }
+                        if let nextObservation = source.observedAt, nextObservation > observedAt,
+                           confirmsPlayback(receipt.action, source: source) {
+                            return feed
+                        }
+                    } catch PhoneFetchError.unauthorized {
+                        throw PhoneFetchError.unauthorized
+                    } catch {
+                        // A missed read does not change the result of the submitted command.
+                    }
+                    guard (try? await Task.sleep(for: .seconds(1))) != nil else { return nil }
+                }
+                return nil
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+                return nil
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? nil
+        }
+    }
+
+    private func confirmsPlayback(_ action: NowPlayingAction, source: DeviceWidgetMusic) -> Bool {
+        switch action {
+        case .play: return source.isPlaying
+        case .pause: return !source.isPlaying
+        case .previous, .next: return true
         }
     }
 
