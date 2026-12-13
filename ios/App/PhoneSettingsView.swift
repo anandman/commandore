@@ -43,7 +43,8 @@ struct PhoneSettingsView:View {
                 PhoneSettingsSection(title:"Home Screen") {
                     VStack(alignment:.leading,spacing:12) {
                         Text("Hold an empty part of your Home Screen, choose Edit → Add Widget, then search for Commandore.").font(.body)
-                        Text("Choose Agents and a size. Hold the new widget, choose Edit Widget, to choose a list, sort order, and filter.").font(.body)
+                        Text("Add Agents, Now Playing, or System. Hold the new widget and choose Edit Widget to pick an Agent list or a machine.").font(.body)
+                        Text("Choose what to publish under iPhone & iPad on your publishing Mac, then refresh Commandore to update the machine list.").font(.caption).foregroundStyle(PhonePalette.secondary)
                         Text("Keep your publishing Mac and Tailscale running. iOS decides when widgets refresh; check their As of time.").font(.caption).foregroundStyle(PhonePalette.secondary)
                     }.padding(16)
                 }

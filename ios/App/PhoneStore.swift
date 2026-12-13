@@ -43,6 +43,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     @Published var message:String?
     @Published private(set) var refreshing=false
     private let repository:PhoneRepository?
+    private let deviceWidgets: PhoneDeviceWidgetRepository?
     typealias LaunchCompletion = @MainActor @Sendable (Bool)->Void
     typealias SessionLauncher = @MainActor (URL,@escaping LaunchCompletion)->Void
     private let launch:SessionLauncher
@@ -61,11 +62,13 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             #else
             let repository=try PhoneRepository.live()
             #endif
-            self.init(repository:repository,preview:preview,notifications:preview ? nil : .live())
+            self.init(repository:repository,preview:preview,notifications:preview ? nil : .live(),
+                      deviceWidgets:preview ? nil : PhoneDeviceWidgetRepository(phone:repository,client:PhoneFeedClient()))
         } catch {self.init(repository:nil,preview:preview);message=error.localizedDescription}
     }
-    init(repository:PhoneRepository?,preview:Bool=false,notifications:PhoneNotifications?=nil,launch:SessionLauncher?=nil) {
-        self.preview=preview;self.repository=repository;self.notifications=notifications
+    init(repository:PhoneRepository?,preview:Bool=false,notifications:PhoneNotifications?=nil,launch:SessionLauncher?=nil,
+         deviceWidgets:PhoneDeviceWidgetRepository?=nil) {
+        self.preview=preview;self.repository=repository;self.notifications=notifications;self.deviceWidgets=deviceWidgets
         self.launch=launch ?? {url,completion in UIApplication.shared.open(url,options:[:],completionHandler:completion)}
         do {
             let loaded=try repository?.snapshot() ?? .empty
@@ -131,13 +134,15 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             refreshAgain=false
             let acknowledge=acknowledgeNextActionError;acknowledgeNextActionError=false
             let wasOffline=snapshot.state == .offline
+            async let deviceRefresh = try? deviceWidgets?.refresh(acknowledgingPlaybackError: acknowledge)
             do {
                 _=try await repository.refresh(acknowledgingActionError:acknowledge)
                 // Another operation may have paired/unpaired while the fetch was suspended.
                 try readLatest();message=nil
                 if snapshot.state == .current {notifications?.publisherReachable(afterReconnect:wasOffline)}
-                WidgetCenter.shared.reloadAllTimelines()
             } catch {apply((try? repository.snapshot()) ?? .empty);message=error.localizedDescription}
+            if await deviceRefresh?.state == .authorizationRequired { try? readLatest() }
+            WidgetCenter.shared.reloadAllTimelines()
         } while refreshAgain
         refreshing=false
     }
@@ -156,6 +161,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         } catch {
             // Even a failed pairing transaction may have revoked the previous one.
             selectedSession=nil;apply((try? repository.snapshot()) ?? .empty)
+            WidgetCenter.shared.reloadAllTimelines()
             message="The pairing code could not be saved. Scan the code from Settings → iPhone & iPad on your Mac.\n\n"+error.localizedDescription
         }
     }
@@ -174,10 +180,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     }
     private func finishUnpair(_ repository:PhoneRepository) {
         pendingNavigation=nil;waitingForAlert=nil;selectedSession=nil;apply(.empty);selectedWidgetID=nil
+        defer {WidgetCenter.shared.reloadAllTimelines()}
         do {
             try repository.unpair()
             notifications?.resetPairing()
-            WidgetCenter.shared.reloadAllTimelines()
         } catch {message=error.localizedDescription}
     }
     func handle(_ url:URL) {

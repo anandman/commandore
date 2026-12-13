@@ -37,7 +37,7 @@ struct AgentTimelineProvider:AppIntentTimelineProvider {
     }
 }
 
-@main struct CommandoreAgentWidget:SwiftUI.Widget {
+struct CommandoreAgentWidget:SwiftUI.Widget {
     let kind="dev.commandore.mobile.agents"
     var body:some WidgetConfiguration {
         AppIntentConfiguration(kind:kind,intent:SelectAgentWidgetIntent.self,provider:AgentTimelineProvider()) {entry in

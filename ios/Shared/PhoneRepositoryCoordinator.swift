@@ -7,6 +7,7 @@ import FleetBridgeCore
 struct PhoneRepositoryCoordinator {
     let directory:URL
     private var generationURL:URL {directory.appendingPathComponent("pairing-generation")}
+    var deviceWidgetCacheURL: URL { directory.appendingPathComponent("device-widgets.json") }
     private var requestURL:URL {directory.appendingPathComponent("latest-request")}
     func withLock<T>(_ body:()throws->T)throws->T {
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
@@ -24,6 +25,7 @@ struct PhoneRepositoryCoordinator {
         return try advanceGeneration()
     }
     @discardableResult func advanceGeneration()throws->UUID {
+        try? FileManager.default.removeItem(at: deviceWidgetCacheURL)
         try? FileManager.default.removeItem(at:leaseURL);try? setActionMessage(nil)
         return try writeID(to:generationURL)
     }
