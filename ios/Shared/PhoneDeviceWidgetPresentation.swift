@@ -59,10 +59,9 @@ enum PhoneDeviceWidgetPresentation {
                             progress: DevicePlaybackProgress?, at now: Date) -> Date {
         if kind == .system { return now.addingTimeInterval(900) }
         guard music?.state == .ready, music?.isPlaying == true else { return now.addingTimeInterval(600) }
-        let earliest = now.addingTimeInterval(300)
-        guard let end = progress?.interval?.upperBound else { return earliest }
-        // Leave time for the source and hub to observe the transition.
-        return min(now.addingTimeInterval(480), max(earliest, end.addingTimeInterval(8)))
+        guard let end = progress?.interval?.upperBound else { return now.addingTimeInterval(300) }
+        // Allow the source to observe the next track and avoid repeated requests for an expired estimate.
+        return min(now.addingTimeInterval(480), max(now.addingTimeInterval(30), end.addingTimeInterval(8)))
     }
 }
 

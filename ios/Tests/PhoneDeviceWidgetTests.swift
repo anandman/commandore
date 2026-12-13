@@ -55,6 +55,14 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         let trackRefresh = PhoneDeviceWidgetPresentation.refreshDate(kind: .nowPlaying, music: active, progress: progress, at: now)
         XCTAssertGreaterThanOrEqual(trackRefresh, now.addingTimeInterval(350))
         XCTAssertLessThanOrEqual(trackRefresh, now.addingTimeInterval(370))
+        let almostDone = DeviceWidgetMusic(hostID: "player", name: "Studio", observedAt: now, state: .ready,
+                                           title: "Short track", isPlaying: true, position: 60, duration: 120)
+        let shortProgress = PhoneDeviceWidgetPresentation.progress(for: almostDone, connection: .current)
+        XCTAssertEqual(PhoneDeviceWidgetPresentation.refreshDate(kind: .nowPlaying, music: almostDone, progress: shortProgress, at: now),
+                       now.addingTimeInterval(68))
+        let overrun = now.addingTimeInterval(75)
+        XCTAssertEqual(PhoneDeviceWidgetPresentation.refreshDate(kind: .nowPlaying, music: almostDone, progress: shortProgress, at: overrun),
+                       overrun.addingTimeInterval(30))
         let paused = DeviceWidgetMusic(hostID: "player", name: "Studio", observedAt: now, state: .ready, title: "Track")
         XCTAssertEqual(PhoneDeviceWidgetPresentation.refreshDate(kind: .nowPlaying, music: paused, progress: nil, at: now),
                        now.addingTimeInterval(600))
