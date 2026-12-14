@@ -42,9 +42,6 @@ struct PhoneSettingsView:View {
                 }
                 PhoneSettingsSection(title:"Home Screen") {
                     VStack(alignment:.leading,spacing:12) {
-                        if #available(iOS 26.0, *), store.snapshot.paired, let refresh = PhoneWidgetRefresh.live() {
-                            PhoneWidgetRefreshSetting(refresh: refresh)
-                        }
                         Text("Hold an empty part of your Home Screen, choose Edit → Add Widget, then search for Commandore.").font(.body)
                         Text("Add Agents, Now Playing, or System. Hold the new widget and choose Edit Widget to pick an Agent list or a machine.").font(.body)
                         Text("Choose what to publish under iPhone & iPad on your publishing Mac, then refresh Commandore to update the machine list.").font(.caption).foregroundStyle(PhonePalette.secondary)
@@ -132,37 +129,6 @@ private struct PhoneNotificationSettings: View {
         case .syncPending: return "Couldn’t update alerts. Reconnect to your publishing Mac to retry."
         case .removalPending: return "Couldn’t stop alerts yet. Reconnect to your publishing Mac to retry."
         case .storageFailed: return "Couldn’t access this device’s saved notification settings."
-        }
-    }
-}
-
-@available(iOS 26.0, *)
-private struct PhoneWidgetRefreshSetting: View {
-    let refresh: PhoneWidgetRefresh
-    @State private var enabled = false
-    @State private var status: PhoneWidgetRefresh.Status = .off
-
-    var body: some View {
-        Toggle("Automatic widget refresh", isOn: $enabled)
-            .tint(PhonePalette.purple)
-            .onChange(of: enabled) { _, value in
-                guard value != refresh.enabled else { return }
-                do { try refresh.setEnabled(value) }
-                catch { status = .awaitingPublisher; return }
-                Task { status = await refresh.updateFromWidgetKit() }
-            }
-            .task {
-                enabled = refresh.enabled
-                status = await refresh.updateFromWidgetKit()
-            }
-        Text(detail).font(.caption).foregroundStyle(PhonePalette.secondary)
-    }
-
-    private var detail: LocalizedStringKey {
-        switch status {
-        case .off, .ready: return "Refresh Agents, Now Playing, and System when shared readings change. Widget data travels over your tailnet."
-        case .waitingForWidgets: return "Waiting for WidgetKit to register a Commandore Home Screen widget."
-        case .awaitingPublisher: return "Waiting for widget refresh registration with FleetBridge."
         }
     }
 }

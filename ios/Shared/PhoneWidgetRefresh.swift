@@ -4,10 +4,6 @@ import FleetBridgeCore
 
 @available(iOS 26.0, *)
 struct PhoneWidgetRefresh: Sendable {
-    enum Status: Equatable {
-        case off, waitingForWidgets, awaitingPublisher, ready
-    }
-
     static var environment: AgentPushEnvironment? {
         switch Bundle.main.object(forInfoDictionaryKey: "CommandoreAPNSEnvironment") as? String {
         case "development": return .sandbox
@@ -28,46 +24,43 @@ struct PhoneWidgetRefresh: Sendable {
     }
 
     private struct State: Codable {
-        var enabled = false
         var deviceID = UUID()
         var revision: UInt64 = 0
         var options: WidgetRefreshOptions?
         var generation: UUID?
+        var unpairingGeneration: UUID?
         var request: WidgetRefreshRegistration?
         var attemptedAt: Date?
         var acceptedAt: Date?
         var receipt: WidgetRefreshReceipt?
+
+        var mayBeRegistered: Bool {
+            request?.options != nil || receipt?.registered == true || (request != nil && acceptedAt == nil)
+        }
     }
 
     private var coordinator: PhoneRepositoryCoordinator { .init(directory: repository.cache.directory) }
     private var file: URL { coordinator.directory.appendingPathComponent("widget-refresh.json") }
 
-    var enabled: Bool { (try? coordinator.withLock { try load().enabled }) ?? false }
-
-    var needsRemoval: Bool {
+    /// Suppress token callbacks for this pairing before sending its final removal request.
+    func prepareForUnpair() -> Bool {
         (try? coordinator.withLock {
-            let state = try load()
-            return state.enabled || state.request?.options != nil || state.receipt?.registered == true
-                || (state.request != nil && state.acceptedAt == nil)
+            var state = try load()
+            let generation = try coordinator.generation()
+            state.unpairingGeneration = generation
+            try save(state)
+            return state.generation == generation && state.mayBeRegistered
         }) ?? false
     }
 
-    func setEnabled(_ enabled: Bool) throws {
-        try coordinator.withLock {
-            var state = try load()
-            guard state.enabled != enabled else { return }
-            state.enabled = enabled
-            try save(state)
-        }
-    }
-
-    func updateFromWidgetKit() async -> Status {
-        guard enabled else { return await synchronize() }
+    func updateFromWidgetKit() async {
         guard let configurations = try? await WidgetCenter.shared.currentConfigurations() else {
-            return await synchronize()
+            await synchronize()
+            return
         }
-        let info = await WidgetCenter.shared.currentPushInfo
-        return await update(token: info?.token, kinds: Self.kinds(in: configurations))
+        let kinds = Self.kinds(in: configurations)
+        let token = kinds.isEmpty ? nil : await WidgetCenter.shared.currentPushInfo?.token
+        await update(token: token, kinds: kinds)
     }
 
     static func kinds(in configurations: [WidgetInfo]) -> Set<WidgetRefreshKind> {
@@ -81,23 +74,27 @@ struct PhoneWidgetRefresh: Sendable {
         })
     }
 
-    func update(token: Data?, kinds: Set<WidgetRefreshKind>) async -> Status {
-        if !kinds.isEmpty, token == nil { return enabled ? .waitingForWidgets : await synchronize() }
+    func update(token: Data?, kinds: Set<WidgetRefreshKind>) async {
+        let options: WidgetRefreshOptions?
+        if kinds.isEmpty {
+            options = nil
+        } else {
+            guard let token else { return }
+            let proposed = WidgetRefreshOptions(deviceToken: token.map { String(format: "%02x", $0) }.joined(),
+                                                environment: environment, kinds: kinds)
+            guard proposed.isValid else { return }
+            options = proposed
+        }
         do {
             try coordinator.withLock {
                 var state = try load()
-                if let token, !kinds.isEmpty, state.enabled {
-                    let options = WidgetRefreshOptions(deviceToken: token.map { String(format: "%02x", $0) }.joined(),
-                                                       environment: environment, kinds: kinds)
-                    guard options.isValid else { throw FleetBridgeError.invalid }
+                if state.options != options {
                     state.options = options
-                } else {
-                    state.options = nil
+                    try save(state)
                 }
-                try save(state)
             }
-            return await synchronize()
-        } catch { return .awaitingPublisher }
+        } catch { return }
+        await synchronize()
     }
 
     func renewIfNeeded() async {
@@ -106,37 +103,37 @@ struct PhoneWidgetRefresh: Sendable {
             let state = try load()
             let now = Date()
             if let generation = state.generation, try coordinator.generation() == generation,
+               state.unpairingGeneration != generation, let options = state.options,
                let acceptedAt = state.acceptedAt, (0..<(24 * 3600)).contains(now.timeIntervalSince(acceptedAt)),
-               let options = state.options, state.enabled, state.request?.options == options,
-               state.receipt?.deliveryConfigured == true { return false }
-            return true
+               state.request?.options == options, state.receipt?.registered == true { return false }
+            return state.options != nil || state.mayBeRegistered
         }) ?? false
-        if due { _ = await synchronize() }
+        if due { await synchronize() }
     }
 
-    /// Reuse the last WidgetKit token for occasional lease renewal during ordinary timeline reloads.
-    func synchronize() async -> Status {
-        guard FileManager.default.fileExists(atPath: file.path), needsRemoval else { return .off }
+    /// Reuse the WidgetKit token for occasional lease renewal during ordinary timeline reloads.
+    func synchronize() async {
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
         do {
-            guard let context = try repository.widgetRefreshContext() else { return enabled ? .awaitingPublisher : .off }
-            let (request, status) = try begin(publisherID: context.publisherID, generation: context.generation)
-            guard let request else { return status }
+            guard let context = try repository.widgetRefreshContext(),
+                  let request = try begin(publisherID: context.publisherID, generation: context.generation) else { return }
             let receipt = try await send(request, context.pairing)
-            return try coordinator.withLock {
-                guard try coordinator.generation() == context.generation else { return .off }
+            try coordinator.withLock {
+                guard try coordinator.generation() == context.generation else { return }
                 var state = try load()
-                guard state.request == request else { return statusFor(state) }
+                guard state.request == request else { return }
                 state.receipt = receipt
                 state.acceptedAt = Date()
                 try save(state)
-                return statusFor(state)
             }
-        } catch { return .awaitingPublisher }
+        } catch {
+            // Scheduled refresh stays available while the hub can't register a push token.
+        }
     }
 
-    private func begin(publisherID: UUID, generation: UUID) throws -> (WidgetRefreshRegistration?, Status) {
+    private func begin(publisherID: UUID, generation: UUID) throws -> WidgetRefreshRegistration? {
         try coordinator.withLock {
-            guard try coordinator.generation() == generation else { return (nil, .off) }
+            guard try coordinator.generation() == generation else { return nil }
             var state = try load()
             if state.generation != generation {
                 state.generation = generation
@@ -145,18 +142,15 @@ struct PhoneWidgetRefresh: Sendable {
                 state.attemptedAt = nil
                 state.acceptedAt = nil
             }
-            let options = state.enabled ? state.options : nil
-            if options == nil, state.request?.options == nil, state.receipt?.registered != true,
-               state.request == nil || state.acceptedAt != nil {
-                return (nil, statusFor(state))
-            }
+            let options = state.unpairingGeneration == generation ? nil : state.options
+            guard options != nil || state.mayBeRegistered else { return nil }
 
             let now = Date()
             if let previous = state.request, previous.options == options, previous.publisherID == publisherID {
                 if let acceptedAt = state.acceptedAt, (0..<(24 * 3600)).contains(now.timeIntervalSince(acceptedAt)),
-                   options == nil || state.receipt?.deliveryConfigured == true { return (nil, statusFor(state)) }
+                   state.receipt?.registered == (options != nil) { return nil }
                 if let attemptedAt = state.attemptedAt, (0..<120).contains(now.timeIntervalSince(attemptedAt)) {
-                    return (nil, statusFor(state))
+                    return nil
                 }
             }
 
@@ -167,18 +161,8 @@ struct PhoneWidgetRefresh: Sendable {
             state.attemptedAt = now
             state.acceptedAt = nil
             try save(state)
-            return (request, statusFor(state))
+            return request
         }
-    }
-
-    private func statusFor(_ state: State) -> Status {
-        if !state.enabled {
-            return state.receipt?.registered == true ? .awaitingPublisher : .off
-        }
-        guard state.options != nil else { return .waitingForWidgets }
-        guard state.acceptedAt != nil, state.receipt?.registered == true,
-              state.receipt?.deliveryConfigured == true else { return .awaitingPublisher }
-        return .ready
     }
 
     private func load() throws -> State {
@@ -197,6 +181,6 @@ struct CommandoreWidgetPushHandler: WidgetPushHandler {
     func pushTokenDidChange(_ pushInfo: WidgetPushInfo, widgets: [WidgetInfo]) {
         let kinds = PhoneWidgetRefresh.kinds(in: widgets)
         let token = pushInfo.token
-        Task { _ = await PhoneWidgetRefresh.live()?.update(token: token, kinds: kinds) }
+        Task { await PhoneWidgetRefresh.live()?.update(token: token, kinds: kinds) }
     }
 }

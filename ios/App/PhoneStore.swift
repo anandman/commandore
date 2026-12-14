@@ -157,7 +157,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             let pairing=try PhonePairing.decode(Data(text.utf8))
             try repository.pair(pairing);notifications?.resetPairing();selectedSession=nil;selectedWidgetID=nil
             try readLatest();WidgetCenter.shared.reloadAllTimelines()
-            Task {await refresh()}
+            Task {
+                await refresh()
+                if #available(iOS 26.0, *) { await PhoneWidgetRefresh.live(repository: repository)?.updateFromWidgetKit() }
+            }
         } catch {
             // Even a failed pairing transaction may have revoked the previous one.
             selectedSession=nil;apply((try? repository.snapshot()) ?? .empty)
@@ -167,13 +170,12 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     }
     func unpair() {
         guard let repository, !preview, !unpairing else { return }
-        let hasWidgetRegistration: Bool
-        if #available(iOS 26.0, *) {
-            hasWidgetRegistration = PhoneWidgetRefresh.live(repository: repository)?.needsRemoval == true
-        } else {
-            hasWidgetRegistration = false
+        let hasAgentRegistration = notifications?.hasRegistration == true
+        var hasWidgetRegistration = false
+        if #available(iOS 26.0, *), !hasAgentRegistration {
+            hasWidgetRegistration = PhoneWidgetRefresh.live(repository: repository)?.prepareForUnpair() == true
         }
-        guard notifications?.hasRegistration == true || hasWidgetRegistration else { finishUnpair(repository); return }
+        guard hasAgentRegistration || hasWidgetRegistration else { finishUnpair(repository); return }
         unpairing = true
         Task {
             defer { unpairing = false }
@@ -181,9 +183,9 @@ enum PhoneSessionPanel {case details,backgroundTasks}
                 message = "Commandore is still paired. Reconnect to your publishing Mac and try Unpair again. You can turn off alerts immediately in your device’s Settings."
                 return
             }
-            if #available(iOS 26.0, *), hasWidgetRegistration, let refresh = PhoneWidgetRefresh.live(repository: repository) {
-                try? refresh.setEnabled(false)
-                _ = await refresh.synchronize()
+            if #available(iOS 26.0, *), let refresh = PhoneWidgetRefresh.live(repository: repository) {
+                if hasAgentRegistration { _ = refresh.prepareForUnpair() }
+                await refresh.synchronize()
             }
             finishUnpair(repository)
         }

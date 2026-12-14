@@ -149,7 +149,29 @@ final class PhoneDeviceWidgetTests: XCTestCase {
     }
 
     @available(iOS 26.0, *)
-    func testWidgetRefreshOptInRenewsWithoutExtraRequestsAndUnregisters() async throws {
+    func testWidgetRefreshRegistersWithAFormerlyDisabledPreference() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let feed = PublishedWidgetFeed(publisherID: fixture.publisher, publisherName: "Test Mac",
+                                       publishedAt: Date(), widgets: [])
+        try fixture.phone.cache.store(feed, fetchedAt: Date())
+        let deviceID = UUID()
+        let prior: [String: Any] = ["enabled": false, "deviceID": deviceID.uuidString, "revision": 2]
+        let stateFile = fixture.phone.cache.directory.appendingPathComponent("widget-refresh.json")
+        try JSONSerialization.data(withJSONObject: prior).write(to: stateFile)
+        let recorder = WidgetRefreshRegistrationRecorder()
+        let refresh = PhoneWidgetRefresh(repository: fixture.phone, environment: .sandbox,
+                                         send: { request, _ in await recorder.send(request) })
+
+        await refresh.update(token: Data(repeating: 0x1a, count: 32), kinds: [.agents])
+        let requests = await recorder.requests
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.deviceID, deviceID)
+        XCTAssertEqual(requests.first?.options?.kinds, [.agents])
+    }
+
+    @available(iOS 26.0, *)
+    func testWidgetRefreshRenewsUnregistersAndResumesAfterRepairing() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
         let feed = PublishedWidgetFeed(publisherID: fixture.publisher, publisherName: "Test Mac",
@@ -160,22 +182,32 @@ final class PhoneDeviceWidgetTests: XCTestCase {
                                          send: { request, _ in await recorder.send(request) })
         let kinds: Set<WidgetRefreshKind> = [.agents, .nowPlaying, .system]
         let token = Data(repeating: 0x1a, count: 32)
-        let off = await refresh.update(token: token, kinds: kinds)
-        XCTAssertEqual(off, .off)
-        try refresh.setEnabled(true)
-        let enabled = await refresh.update(token: token, kinds: kinds)
-        XCTAssertEqual(enabled, .ready)
+        await refresh.update(token: token, kinds: kinds)
         await refresh.renewIfNeeded()
 
-        try refresh.setEnabled(false)
-        let disabled = await refresh.synchronize()
-        XCTAssertEqual(disabled, .off)
+        XCTAssertTrue(refresh.prepareForUnpair())
+        await refresh.synchronize()
+        await refresh.update(token: token, kinds: kinds)
         let requests = await recorder.requests
         XCTAssertEqual(requests.count, 2)
         XCTAssertEqual(Set(requests.first?.options?.kinds ?? []), kinds)
         XCTAssertEqual(requests.first?.publisherID, fixture.publisher)
         XCTAssertNil(requests.last?.options)
         XCTAssertGreaterThan(requests.last?.revision ?? 0, requests.first?.revision ?? 0)
+
+        try fixture.phone.unpair()
+        try fixture.phone.pair(fixture.pairing)
+        try fixture.phone.cache.store(feed, fetchedAt: Date())
+        await refresh.update(token: token, kinds: kinds)
+        let repaired = await recorder.requests
+        XCTAssertEqual(repaired.count, 3)
+        XCTAssertEqual(repaired.last?.options?.kinds.count, kinds.count)
+
+        await refresh.update(token: nil, kinds: [])
+        await refresh.renewIfNeeded()
+        let removed = await recorder.requests
+        XCTAssertEqual(removed.count, 4)
+        XCTAssertNil(removed.last?.options)
     }
 
     func testUnpairAndPairWithSameCodeClearsDeviceContent() async throws {
