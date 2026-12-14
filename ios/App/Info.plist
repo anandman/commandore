@@ -37,6 +37,10 @@
 	<string>$(COMMANDORE_APP_GROUP_ID)</string>
 	<key>CommandoreKeychainAccessGroup</key>
 	<string>$(AppIdentifierPrefix)$(COMMANDORE_BUNDLE_ID).shared</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>rex</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the private pairing code shown by Wokintosh on your Mac.</string>
 	<key>UILaunchScreen</key>
