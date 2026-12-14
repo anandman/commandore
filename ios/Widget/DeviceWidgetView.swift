@@ -232,26 +232,40 @@ private struct DeviceWidgetContent: View {
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let notice = entry.notice {
-                Text(noticeLabel(notice)).font(.caption2.weight(.medium))
-                    .foregroundStyle(branded ? PhonePalette.attention : .primary)
-                    .widgetAccentable().lineLimit(1)
-            }
-            HStack(spacing: 3) {
-                if entry.notice == nil && entry.awaitingPlaybackObservation && entry.sourceState == .ready {
-                    Text("Updating…").lineLimit(1)
-                } else {
-                    Text(sourceLabel).lineLimit(1)
+        HStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let notice = entry.notice {
+                    Text(noticeLabel(notice)).font(.caption2.weight(.medium))
+                        .foregroundStyle(branded ? PhonePalette.attention : .primary)
+                        .widgetAccentable().lineLimit(1)
                 }
-                if let observedAt = entry.observedAt {
-                    Text(observedAt, style: .time).lineLimit(1)
-                        .accessibilityLabel(observedAt.formatted(date: .abbreviated, time: .shortened))
+                HStack(spacing: 3) {
+                    if entry.notice == nil && entry.awaitingPlaybackObservation && entry.sourceState == .ready {
+                        Text("Updating…").lineLimit(1)
+                    } else {
+                        Text(sourceLabel).lineLimit(1)
+                    }
+                    if let observedAt = entry.observedAt {
+                        Text(observedAt, style: .time).lineLimit(1)
+                            .accessibilityLabel(observedAt.formatted(date: .abbreviated, time: .shortened))
+                    }
                 }
+                .font(.caption2).monospacedDigit()
+                .foregroundStyle(entry.sourceState != .ready && branded ? PhonePalette.attention : secondary)
+                .accessibilityElement(children: .combine)
             }
-            .font(.caption2).monospacedDigit()
-            .foregroundStyle(entry.sourceState != .ready && branded ? PhonePalette.attention : secondary)
-            .accessibilityElement(children: .combine)
+            if entry.generation != nil && !entry.sample {
+                Spacer(minLength: 2)
+                Button(intent: RefreshDeviceWidgetsIntent()) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(secondary)
+                        .frame(width: 22, height: 17)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Refresh Now Playing and System")
+            }
         }
     }
 

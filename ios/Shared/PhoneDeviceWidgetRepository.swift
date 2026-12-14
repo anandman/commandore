@@ -95,6 +95,13 @@ struct PhoneDeviceWidgetRepository: Sendable {
         let generation: UUID
     }
 
+    private struct RefreshRequest {
+        let context: PairingContext
+        let id: UUID
+        let startedAt: Date
+        let playbackID: UUID?
+    }
+
     private var coordinator: PhoneRepositoryCoordinator { PhoneRepositoryCoordinator(directory: phone.cache.directory) }
 
     func snapshot() throws -> PhoneDeviceWidgetSnapshot {
@@ -105,39 +112,58 @@ struct PhoneDeviceWidgetRepository: Sendable {
         try coordinator.withLock { try contextLocked()?.generation == generation }
     }
 
-    func refresh(acknowledgingPlaybackError: Bool = false,
+    func refresh(acknowledgingPlaybackError: Bool = false, reusingRecentFeed: Bool = false,
                  preferringRecentPlaybackFor selection: String? = nil) async throws -> PhoneDeviceWidgetSnapshot {
-        let start: (PairingContext, UUID)? = try coordinator.withLock {
+        let start: RefreshRequest? = try coordinator.withLock {
             guard let context = try contextLocked() else { return nil }
             var cache = loadLocked(generation: context.generation)
             let now = Date()
             guard cache.pendingPlayback(at: now) == nil else { return nil }
-            if let selection, let receivedAt = cache.playback[selection]?.receiptReceivedAt,
-               !cache.offline, (0..<5).contains(now.timeIntervalSince(receivedAt)) { return nil }
-            let request = UUID()
-            cache.requestID = request
+            if !cache.offline {
+                if let selection, let receivedAt = cache.playback[selection]?.receiptReceivedAt,
+                   (0..<5).contains(now.timeIntervalSince(receivedAt)) { return nil }
+                if reusingRecentFeed, let fetchedAt = cache.fetchedAt,
+                   (0..<5).contains(now.timeIntervalSince(fetchedAt)) { return nil }
+            }
+            let request = RefreshRequest(context: context, id: UUID(), startedAt: now, playbackID: cache.playbackID)
+            cache.requestID = request.id
             try saveLocked(cache)
-            return (context, request)
+            return request
         }
-        guard let (context, request) = start else { return try snapshot() }
+        guard let request = start else { return try snapshot() }
 
         let result: Result<DeviceWidgetFeed, Error>
-        do { result = .success(try await client.fetchDeviceWidgets(context.pairing)) }
+        do { result = .success(try await client.fetchDeviceWidgets(request.context.pairing)) }
         catch { result = .failure(error) }
 
         return try coordinator.withLock {
-            guard try contextLocked() == context else { return try snapshotLocked() }
-            var cache = loadLocked(generation: context.generation)
-            guard cache.requestID == request, cache.pendingPlayback(at: Date()) == nil else { return cache.snapshot() }
+            guard try contextLocked() == request.context else { return try snapshotLocked() }
+            var cache = loadLocked(generation: request.context.generation)
+            guard cache.playbackID == request.playbackID, cache.pendingPlayback(at: Date()) == nil else {
+                return cache.snapshot()
+            }
             switch result {
             case .success(let feed):
+                // Each widget can use a successful fetch even while another widget is still loading.
+                if let current = cache.feed {
+                    if current.publisherID != feed.publisherID {
+                        guard cache.requestID == request.id else { return cache.snapshot() }
+                    } else if current.generatedAt > feed.generatedAt {
+                        return cache.snapshot()
+                    }
+                }
                 cache.apply(feed)
+                cache.fetchedAt = Date()
                 if acknowledgingPlaybackError { cache.clearNotices() }
             case .failure(is CancellationError): return cache.snapshot()
             case .failure(PhoneFetchError.unauthorized):
+                guard cache.requestID == request.id else { return cache.snapshot() }
                 try revokeLocked()
                 return PhoneDeviceWidgetSnapshot(generation: nil, state: .authorizationRequired, feed: nil, revokedPairing: true)
             case .failure:
+                guard cache.requestID == request.id, (cache.fetchedAt ?? .distantPast) <= request.startedAt else {
+                    return cache.snapshot()
+                }
                 cache.offline = true
             }
             try saveLocked(cache)
@@ -164,6 +190,8 @@ struct PhoneDeviceWidgetRepository: Sendable {
             }
             cache.lease = PlaybackLease(id: id, deadline: now.addingTimeInterval(60))
             cache.requestID = nil
+            cache.playbackID = id
+            cache.fetchedAt = nil
             try saveLocked(cache)
             return context
         }
@@ -314,6 +342,8 @@ struct PhoneDeviceWidgetRepository: Sendable {
         var feed: DeviceWidgetFeed?
         var offline = false
         var requestID: UUID?
+        var playbackID: UUID?
+        var fetchedAt: Date?
         var lease: PlaybackLease?
         var playback: [String: PlaybackRecord] = [:]
 

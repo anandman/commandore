@@ -113,6 +113,41 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         }
     }
 
+    func testConcurrentWidgetsCanUseTheFirstSuccessfulFetchAndKeepTheNewerReading() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let client = SuspendedDeviceWidgetClient()
+        let widgets = PhoneDeviceWidgetRepository(phone: fixture.phone, client: client)
+        let first = Task { try await widgets.refresh() }
+        await client.waitUntilStarted()
+        let second = Task { try await widgets.refresh() }
+        await client.waitUntilStarted(2)
+
+        let reading = fixture.feed
+        await client.finish(.success(reading))
+        let firstResult = try await first.value
+        XCTAssertEqual(firstResult.feed, reading)
+        let older = DeviceWidgetFeed(publisherID: reading.publisherID, generatedAt: reading.generatedAt.addingTimeInterval(-1))
+        await client.finish(.success(older), request: 1)
+        let secondResult = try await second.value
+        XCTAssertEqual(secondResult.feed, reading)
+        XCTAssertEqual(try widgets.snapshot().feed, reading)
+    }
+
+    func testWidgetReloadsCanReuseTheFeedJustFetchedByExplicitRefresh() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let client = RecordingDeviceWidgetClient(feed: fixture.feed)
+        let widgets = PhoneDeviceWidgetRepository(phone: fixture.phone, client: client)
+
+        let manual = try await widgets.refresh(acknowledgingPlaybackError: true)
+        let timeline = try await widgets.refresh(reusingRecentFeed: true)
+
+        XCTAssertEqual(timeline.feed, manual.feed)
+        let reads = await client.reads
+        XCTAssertEqual(reads, 1)
+    }
+
     func testUnpairAndPairWithSameCodeClearsDeviceContent() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
@@ -342,14 +377,13 @@ private actor RecordingDeviceWidgetClient: PhoneDeviceWidgetFetching {
 }
 
 private actor SuspendedDeviceWidgetClient: PhoneDeviceWidgetFetching {
-    private var response: CheckedContinuation<DeviceWidgetFeed, Error>?
-    private var started: CheckedContinuation<Void, Never>?
+    private var responses: [CheckedContinuation<DeviceWidgetFeed, Error>?] = []
+    private var started: [Int: CheckedContinuation<Void, Never>] = [:]
 
     func fetchDeviceWidgets(_ pairing: PhonePairing) async throws -> DeviceWidgetFeed {
         try await withCheckedThrowingContinuation { continuation in
-            response = continuation
-            started?.resume()
-            started = nil
+            responses.append(continuation)
+            started.removeValue(forKey: responses.count)?.resume()
         }
     }
 
@@ -358,12 +392,12 @@ private actor SuspendedDeviceWidgetClient: PhoneDeviceWidgetFetching {
         return nil
     }
 
-    func waitUntilStarted() async {
-        if response == nil { await withCheckedContinuation { started = $0 } }
+    func waitUntilStarted(_ count: Int = 1) async {
+        if responses.count < count { await withCheckedContinuation { started[count] = $0 } }
     }
 
-    func finish(_ result: Result<DeviceWidgetFeed, Error>) {
-        response?.resume(with: result)
-        response = nil
+    func finish(_ result: Result<DeviceWidgetFeed, Error>, request: Int = 0) {
+        responses[request]?.resume(with: result)
+        responses[request] = nil
     }
 }

@@ -124,6 +124,25 @@ struct SelectSystemWidgetHost: DeviceWidgetConfiguration {
     var selectedHostID: String? { DeviceWidgetHostPicker.selectionID(machine?.id) }
 }
 
+struct RefreshDeviceWidgetsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Refresh Now Playing and System"
+    static let openAppWhenRun = false
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        guard let repository = try? PhoneDeviceWidgetRepository.live() else { return .result() }
+        let snapshot = try? await repository.refresh(acknowledgingPlaybackError: true)
+        if snapshot?.revokedPairing == true {
+            WidgetCenter.shared.reloadAllTimelines()
+        } else {
+            for kind in PhoneDeviceWidgetKind.allCases {
+                WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue)
+            }
+        }
+        return .result()
+    }
+}
+
 struct PerformMusicPlaybackIntent: AppIntent {
     static let title: LocalizedStringResource = "Control playback"
     static let openAppWhenRun = false

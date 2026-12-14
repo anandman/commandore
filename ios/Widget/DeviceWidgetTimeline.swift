@@ -84,7 +84,7 @@ struct DeviceWidgetTimelineProvider<Configuration: DeviceWidgetConfiguration>: A
     func timeline(for configuration: Configuration, in context: Context) async -> Timeline<DeviceWidgetEntry> {
         let repository = try? PhoneDeviceWidgetRepository.live()
         let recentPlayback = Configuration.kind == .nowPlaying ? configuration.selectedHostID : nil
-        let snapshot = (try? await repository?.refresh(preferringRecentPlaybackFor: recentPlayback))
+        let snapshot = (try? await repository?.refresh(reusingRecentFeed: true, preferringRecentPlaybackFor: recentPlayback))
             ?? (try? repository?.snapshot()) ?? .empty
         if snapshot.revokedPairing { WidgetCenter.shared.reloadAllTimelines() }
         let now = Date()
