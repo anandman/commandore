@@ -148,6 +148,36 @@ final class PhoneDeviceWidgetTests: XCTestCase {
         XCTAssertEqual(reads, 1)
     }
 
+    @available(iOS 26.0, *)
+    func testWidgetRefreshOptInRenewsWithoutExtraRequestsAndUnregisters() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let feed = PublishedWidgetFeed(publisherID: fixture.publisher, publisherName: "Test Mac",
+                                       publishedAt: Date(), widgets: [])
+        try fixture.phone.cache.store(feed, fetchedAt: Date())
+        let recorder = WidgetRefreshRegistrationRecorder()
+        let refresh = PhoneWidgetRefresh(repository: fixture.phone, environment: .sandbox,
+                                         send: { request, _ in await recorder.send(request) })
+        let kinds: Set<WidgetRefreshKind> = [.agents, .nowPlaying, .system]
+        let token = Data(repeating: 0x1a, count: 32)
+        let off = await refresh.update(token: token, kinds: kinds)
+        XCTAssertEqual(off, .off)
+        try refresh.setEnabled(true)
+        let enabled = await refresh.update(token: token, kinds: kinds)
+        XCTAssertEqual(enabled, .ready)
+        await refresh.renewIfNeeded()
+
+        try refresh.setEnabled(false)
+        let disabled = await refresh.synchronize()
+        XCTAssertEqual(disabled, .off)
+        let requests = await recorder.requests
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(Set(requests.first?.options?.kinds ?? []), kinds)
+        XCTAssertEqual(requests.first?.publisherID, fixture.publisher)
+        XCTAssertNil(requests.last?.options)
+        XCTAssertGreaterThan(requests.last?.revision ?? 0, requests.first?.revision ?? 0)
+    }
+
     func testUnpairAndPairWithSameCodeClearsDeviceContent() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
@@ -399,5 +429,15 @@ private actor SuspendedDeviceWidgetClient: PhoneDeviceWidgetFetching {
     func finish(_ result: Result<DeviceWidgetFeed, Error>, request: Int = 0) {
         responses[request]?.resume(with: result)
         responses[request] = nil
+    }
+}
+
+
+private actor WidgetRefreshRegistrationRecorder {
+    private(set) var requests: [WidgetRefreshRegistration] = []
+
+    func send(_ request: WidgetRefreshRegistration) -> WidgetRefreshReceipt {
+        requests.append(request)
+        return WidgetRefreshReceipt(registered: request.options != nil, deliveryConfigured: request.options != nil)
     }
 }

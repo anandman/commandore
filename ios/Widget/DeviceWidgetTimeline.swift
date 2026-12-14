@@ -87,6 +87,7 @@ struct DeviceWidgetTimelineProvider<Configuration: DeviceWidgetConfiguration>: A
         let snapshot = (try? await repository?.refresh(reusingRecentFeed: true, preferringRecentPlaybackFor: recentPlayback))
             ?? (try? repository?.snapshot()) ?? .empty
         if snapshot.revokedPairing { WidgetCenter.shared.reloadAllTimelines() }
+        if #available(iOS 26.0, *) { await PhoneWidgetRefresh.live()?.renewIfNeeded() }
         let now = Date()
         let entry = DeviceWidgetEntry.make(kind: Configuration.kind, snapshot: snapshot, selection: configuration.selectedHostID, at: now)
         let refresh = entry.awaitingPlaybackObservation && entry.sourceState == .ready
@@ -133,10 +134,34 @@ struct CommandoreSystemWidget: SwiftUI.Widget {
     }
 }
 
-@main struct CommandoreWidgetBundle: WidgetBundle {
+struct CommandoreWidgetBundle: WidgetBundle {
     var body: some SwiftUI.Widget {
         CommandoreAgentWidget()
         CommandoreNowPlayingWidget()
         CommandoreSystemWidget()
+    }
+}
+
+@available(iOS 26.0, *)
+private struct RefreshableWidget<Content: SwiftUI.Widget>: SwiftUI.Widget {
+    var body: some WidgetConfiguration { Content().body.pushHandler(CommandoreWidgetPushHandler.self) }
+}
+
+@available(iOS 26.0, *)
+private struct CommandorePushWidgetBundle: WidgetBundle {
+    var body: some SwiftUI.Widget {
+        RefreshableWidget<CommandoreAgentWidget>()
+        RefreshableWidget<CommandoreNowPlayingWidget>()
+        RefreshableWidget<CommandoreSystemWidget>()
+    }
+}
+
+@main struct CommandoreWidgetEntryPoint {
+    @MainActor static func main() {
+        if #available(iOS 26.0, *), PhoneWidgetRefresh.environment != nil {
+            CommandorePushWidgetBundle.main()
+        } else {
+            CommandoreWidgetBundle.main()
+        }
     }
 }

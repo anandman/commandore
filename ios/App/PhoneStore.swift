@@ -166,14 +166,24 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         }
     }
     func unpair() {
-        guard let repository,!preview,!unpairing else {return}
-        guard let notifications,notifications.hasRegistration else {finishUnpair(repository);return}
-        unpairing=true
+        guard let repository, !preview, !unpairing else { return }
+        let hasWidgetRegistration: Bool
+        if #available(iOS 26.0, *) {
+            hasWidgetRegistration = PhoneWidgetRefresh.live(repository: repository)?.needsRemoval == true
+        } else {
+            hasWidgetRegistration = false
+        }
+        guard notifications?.hasRegistration == true || hasWidgetRegistration else { finishUnpair(repository); return }
+        unpairing = true
         Task {
-            defer {unpairing=false}
-            guard await notifications.removeBeforeUnpair() else {
-                message="Commandore is still paired. Reconnect to your publishing Mac and try Unpair again. You can turn off alerts immediately in your device’s Settings."
+            defer { unpairing = false }
+            if let notifications, notifications.hasRegistration, !(await notifications.removeBeforeUnpair()) {
+                message = "Commandore is still paired. Reconnect to your publishing Mac and try Unpair again. You can turn off alerts immediately in your device’s Settings."
                 return
+            }
+            if #available(iOS 26.0, *), hasWidgetRegistration, let refresh = PhoneWidgetRefresh.live(repository: repository) {
+                try? refresh.setEnabled(false)
+                _ = await refresh.synchronize()
             }
             finishUnpair(repository)
         }

@@ -56,7 +56,7 @@ Choose your trusted iPhone/iPad in Xcode and Run. Alternatively:
     ./script/install_ios.sh --device DEVICE_UDID
     ./script/install_ios.sh --build-only
 
-Before installing, the script validates the signed app, widget and notification service, including the shared Keychain and App Group capabilities and any app Push Notifications capability. Keep build products outside Dropbox. The mobile app pins an immutable FleetBridge revision and uses only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
+Before installing, the script validates the signed app, widget and notification service, including the shared Keychain and App Group capabilities and the app and widget Push Notifications capabilities when enabled. Keep build products outside Dropbox. The mobile app pins an immutable FleetBridge revision and uses only FleetBridgeCore. No dashboard/backend sibling checkout is needed, and the service/collector are not bundled into the iOS app.
 
 ## Pair and add widgets
 
@@ -67,6 +67,8 @@ Before installing, the script validates the signed app, widget and notification 
 5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list. Commandore can show the agent name and a short verified status while the app is closed. The device decrypts the preview with the existing pairing key. Tap a routed alert to see that session in Commandore. Generic alerts refresh the list.
 
 To add **Now Playing** or **System**, first select which machines to publish in Wokintosh **Settings → iPhone & iPad** on the publishing Mac. Refresh Commandore, add either widget from the Home Screen gallery, then long-press it and pick **Edit Widget → Machine**. Each widget has its own selection. Now Playing can also control a shared player when you allow playback controls on the publishing Mac and the source supports them. System shows CPU usage, RAM used and disk space free.
+
+On iOS and iPadOS 26 or later, turn on **Settings → Home Screen → Automatic widget refresh** to use WidgetKit push signals for Agents, Now Playing, and System. This is separate from agent alerts and requires a FleetBridge hub configured for APNs. For direct development installation, set `COMMANDORE_APNS_ENVIRONMENT = development` in the ignored local signing file and enable Push Notifications for both the app and its widget extension. Apple receives a refresh signal without readings or session details. The widget fetches data over the existing tailnet pairing. iOS and iPadOS manage when background updates are delivered.
 
 Commandore has a different identity from the retired Wokintosh companion, so moving from that old app requires fresh pairing/widgets. Updates within Commandore retain its existing Keychain, App Group, pairing and widget selections.
 

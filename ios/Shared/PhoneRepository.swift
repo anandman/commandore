@@ -59,6 +59,14 @@ struct PhoneRepository:Sendable {
             return try credentials.load()
         }
     }
+    func widgetRefreshContext() throws -> (pairing: PhonePairing, publisherID: UUID, generation: UUID)? {
+        try coordinator.withLock {
+            guard cache.status().state != .authorizationRequired, let pairing = try credentials.load(),
+                  let publisherID = cache.load()?.publisherID else { return nil }
+            return (pairing, publisherID, try coordinator.generation())
+        }
+    }
+
     func pair(_ pairing:PhonePairing)throws {
         try coordinator.withLock {
             try coordinator.advanceGeneration()

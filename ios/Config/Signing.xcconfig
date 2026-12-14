@@ -7,4 +7,8 @@ COMMANDORE_ENTITLEMENTS_disabled = App/Commandore.entitlements
 COMMANDORE_ENTITLEMENTS_development = App/CommandorePush.entitlements
 COMMANDORE_ENTITLEMENTS_production = App/CommandorePush.entitlements
 COMMANDORE_APP_ENTITLEMENTS = $(COMMANDORE_ENTITLEMENTS_$(COMMANDORE_APNS_ENVIRONMENT))
+COMMANDORE_WIDGET_ENTITLEMENTS_disabled = Widget/CommandoreAgentWidget.entitlements
+COMMANDORE_WIDGET_ENTITLEMENTS_development = Widget/CommandoreWidgetPush.entitlements
+COMMANDORE_WIDGET_ENTITLEMENTS_production = Widget/CommandoreWidgetPush.entitlements
+COMMANDORE_WIDGET_ENTITLEMENTS = $(COMMANDORE_WIDGET_ENTITLEMENTS_$(COMMANDORE_APNS_ENVIRONMENT))
 #include? "Signing.local.xcconfig"

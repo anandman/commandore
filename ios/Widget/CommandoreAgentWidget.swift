@@ -15,6 +15,7 @@ struct AgentTimelineProvider:AppIntentTimelineProvider {
         let snapshot:PhoneSnapshot
         if let repository=try? PhoneRepository.live(),let refreshed=try? await repository.refresh() {snapshot=refreshed}
         else {snapshot = .empty}
+        if #available(iOS 26.0, *) { await PhoneWidgetRefresh.live()?.renewIfNeeded() }
         let entry = AgentWidgetEntry.make(snapshot: snapshot, selection: configuration.widget?.id, at: now,
                                           sort: configuration.sort.override, filter: configuration.filter.override)
         let refresh = now.addingTimeInterval(900)

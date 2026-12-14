@@ -15,11 +15,15 @@ import FleetBridgeCore
                     notificationDelegate.connect(store.notifications, openAlert: store.handleNotification)
                     store.notifications?.activate()
                     await store.refresh()
+                    if #available(iOS 26.0, *) { _ = await PhoneWidgetRefresh.live()?.updateFromWidgetKit() }
                 }
                 .onChange(of:scenePhase) {_,phase in
                     if phase == .active {
                         store.notifications?.activate()
-                        Task {await store.refresh()}
+                        Task {
+                            await store.refresh()
+                            if #available(iOS 26.0, *) { _ = await PhoneWidgetRefresh.live()?.updateFromWidgetKit() }
+                        }
                     }
                 }
         }

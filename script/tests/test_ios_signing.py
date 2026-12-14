@@ -70,12 +70,19 @@ class IOSSigningTests(unittest.TestCase):
 
     def test_requires_development_push_entitlement_on_opt_in(self):
         self.app_info['CommandoreAPNSEnvironment'] = 'development'
+        self.widget_info['CommandoreAPNSEnvironment'] = 'development'
         with self.assertRaisesRegex(ValueError, 'Push Notifications'):
             self.validate()
         self.app_ent['aps-environment'] = 'production'
         with self.assertRaisesRegex(ValueError, 'Push Notifications'):
             self.validate()
         self.app_ent['aps-environment'] = 'development'
+        with self.assertRaisesRegex(ValueError, 'Push Notifications'):
+            self.validate()
+        self.widget_ent['aps-environment'] = 'production'
+        with self.assertRaisesRegex(ValueError, 'Push Notifications'):
+            self.validate()
+        self.widget_ent['aps-environment'] = 'development'
         self.validate()
 
     def test_rejects_a_service_without_the_pairing_keychain_group(self):

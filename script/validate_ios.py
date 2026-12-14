@@ -43,10 +43,12 @@ def validate_capabilities(app_info, app_ent, widget_info, widget_ent, service_in
             raise ValueError('The signed app, widget and notification service need matching App Groups capabilities.')
 
     push_environment = app_info.get('CommandoreAPNSEnvironment', 'disabled')
+    expected_push = None if push_environment == 'disabled' else push_environment
     if (push_environment not in ('disabled', 'development', 'production') or
-            (push_environment != 'disabled' and app_ent.get('aps-environment') != push_environment) or
-            'aps-environment' in widget_ent or 'aps-environment' in service_ent):
-        raise ValueError('The app’s Push Notifications capability must match its configured APNs environment.')
+            widget_info.get('CommandoreAPNSEnvironment', 'disabled') != push_environment or
+            app_ent.get('aps-environment') != expected_push or widget_ent.get('aps-environment') != expected_push or
+            'aps-environment' in service_ent):
+        raise ValueError('The app and widget Push Notifications capabilities must match their configured APNs environment.')
 
 
 def validate(app):
