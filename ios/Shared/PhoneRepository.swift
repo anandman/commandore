@@ -8,9 +8,11 @@ protocol PhoneCredentialStore:Sendable {
 }
 protocol PhoneFetching:Sendable {
     func fetch(_ pairing:PhonePairing)async throws->PublishedWidgetFeed
+    func rexTab(for route: PhoneRoute, pairing: PhonePairing) async throws -> RexTabLink?
     func perform(_ command:AgentControlCommand,pairing:PhonePairing)async throws->PublishedWidgetFeed
 }
 extension PhoneFetching {
+    func rexTab(for route: PhoneRoute, pairing: PhonePairing) async throws -> RexTabLink? { nil }
     func perform(_ command:AgentControlCommand,pairing:PhonePairing)async throws->PublishedWidgetFeed {throw AgentControlError.disabled}
 }
 extension PhoneFeedClient:PhoneFetching {}
@@ -64,6 +66,23 @@ struct PhoneRepository:Sendable {
             guard cache.status().state != .authorizationRequired, let pairing = try credentials.load(),
                   let publisherID = cache.load()?.publisherID else { return nil }
             return (pairing, publisherID, try coordinator.generation())
+        }
+    }
+
+    func rexTab(for route: PhoneRoute) async throws -> RexTabLink? {
+        let context = try coordinator.withLock { () -> (PhonePairing, UUID)? in
+            let snapshot = try snapshotLocked()
+            guard let feed = snapshot.feed, route.resolve(in: feed) != nil,
+                  let pairing = try credentials.load() else { return nil }
+            return (pairing, try coordinator.generation())
+        }
+        guard let (pairing, generation) = context else { return nil }
+        let link = try await client.rexTab(for: route, pairing: pairing)
+        return try coordinator.withLock {
+            let snapshot = try snapshotLocked()
+            guard try coordinator.generation() == generation, let feed = snapshot.feed,
+                  route.resolve(in: feed) != nil else { return nil }
+            return link
         }
     }
 

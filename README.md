@@ -72,6 +72,10 @@ On iOS and iPadOS 26 or later, Commandore automatically registers its installed 
 
 Commandore has a different identity from the retired Wokintosh companion, so moving from that old app requires fresh pairing/widgets. Updates within Commandore retain its existing Keychain, App Group, pairing and widget selections.
 
+## Open sessions in Rex on iPhone and iPad
+
+In Commandore Settings → Session links, choose **Rex when available**. The preference applies to app rows, widget rows, and session alerts on that device. Rex needs the source host in its own saved hosts. FleetBridge checks for a current match in a single-pane tab before offering the link. If the lookup is unavailable or iOS cannot open Rex, rows use the existing native provider link and alerts show session details. Tabs with splits use the existing route so a tap does not open a neighboring pane.
+
 ## Arrange the agent list
 
 - Use **Status**, **Recent**, or **Machine** to sort. **Needs attention** limits the list to Needs You and Blocked.

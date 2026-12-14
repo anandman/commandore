@@ -6,6 +6,13 @@ import FleetBridgeCore
 enum PhoneSettingsSheet:String,Identifiable {case scan,paste;var id:String {rawValue}}
 enum PhoneSessionPanel {case details,backgroundTasks}
 
+enum PhoneSessionOpenPreference: String {
+    case native
+    case rex
+
+    static let defaultsKey = "openAgentSessionsIn"
+}
+
 @MainActor final class PhoneStore:ObservableObject {
     @Published private(set) var snapshot=PhoneSnapshot.empty
     @Published var selectedWidgetID:UUID? {
@@ -23,6 +30,11 @@ enum PhoneSessionPanel {case details,backgroundTasks}
     @Published private(set) var displayPreferences = PhoneAgentPreferences()
     @Published var compactRows = true {
         didSet { if !preview { UserDefaults.standard.set(compactRows, forKey: "compactAgentRows") } }
+    }
+    @Published var openPreference: PhoneSessionOpenPreference {
+        didSet {
+            if !preview { UserDefaults.standard.set(openPreference.rawValue, forKey: PhoneSessionOpenPreference.defaultsKey) }
+        }
     }
     @Published var settingsVisible=false
     @Published var settingsSheet:PhoneSettingsSheet?
@@ -67,8 +79,10 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         } catch {self.init(repository:nil,preview:preview);message=error.localizedDescription}
     }
     init(repository:PhoneRepository?,preview:Bool=false,notifications:PhoneNotifications?=nil,launch:SessionLauncher?=nil,
-         deviceWidgets:PhoneDeviceWidgetRepository?=nil) {
+         deviceWidgets:PhoneDeviceWidgetRepository?=nil, openPreference: PhoneSessionOpenPreference? = nil) {
         self.preview=preview;self.repository=repository;self.notifications=notifications;self.deviceWidgets=deviceWidgets
+        self.openPreference = openPreference ?? UserDefaults.standard.string(forKey: PhoneSessionOpenPreference.defaultsKey)
+            .flatMap(PhoneSessionOpenPreference.init(rawValue:)) ?? .native
         self.launch=launch ?? {url,completion in UIApplication.shared.open(url,options:[:],completionHandler:completion)}
         do {
             let loaded=try repository?.snapshot() ?? .empty
@@ -258,7 +272,11 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         guard snapshot.paired, let feed = snapshot.feed, let route = alert.resolve(in: feed),
               let row = route.resolve(in: feed) else { return false }
         selectedWidgetID = route.widgetID
-        showDetails(row, route: route)
+        if openPreference == .rex {
+            navigate(route, fromAlert: true)
+        } else {
+            showDetails(row, route: route)
+        }
         return true
     }
     func open(_ row:PublishedAgentRow) {
@@ -274,7 +292,7 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         pendingNavigation=nil
         navigate(route,backup:backup)
     }
-    private func navigate(_ route:PhoneRoute,backup:Bool=false) {
+    private func navigate(_ route: PhoneRoute, backup: Bool = false, fromAlert: Bool = false, allowRex: Bool = true) {
         do {try readLatest()}
         catch {pendingNavigation=nil;selectedSession=nil;message=error.localizedDescription;return}
         guard snapshot.paired,let feed=snapshot.feed,let row=route.resolve(in:feed) else {
@@ -282,6 +300,15 @@ enum PhoneSessionPanel {case details,backgroundTasks}
             message="This session is no longer in the published widget. Refresh the list on your Mac and this device.";return
         }
         selectedWidgetID=route.widgetID
+        if allowRex, !backup, !preview, openPreference == .rex,
+           snapshot.state != .offline, row.freshness(at: Date()) == .current, let repository {
+            tryRex(route, fromAlert: fromAlert, repository: repository)
+            return
+        }
+        if fromAlert {
+            showDetails(row, route: route)
+            return
+        }
         let target=row.session.openURLs?.iOS
         guard !preview,let url=backup ? target?.fallbackURL : target?.url else {
             showDetails(row,route:route);return
@@ -289,6 +316,39 @@ enum PhoneSessionPanel {case details,backgroundTasks}
         let attempt=NavigationAttempt(route:route);pendingNavigation=attempt
         launch(url) { [weak self] opened in self?.finish(attempt,opened:opened,backup:backup) }
     }
+    private func tryRex(_ route: PhoneRoute, fromAlert: Bool, repository: PhoneRepository) {
+        let attempt = NavigationAttempt(route: route)
+        pendingNavigation = attempt
+        Task { [weak self] in
+            let link: RexTabLink?
+            do {
+                link = try await repository.rexTab(for: route)
+            } catch PhoneFetchError.unauthorized {
+                guard let self, self.pendingNavigation?.id == attempt.id else { return }
+                self.pendingNavigation = nil
+                await self.refresh()
+                return
+            } catch {
+                link = nil
+            }
+            guard let self, self.pendingNavigation?.id == attempt.id else { return }
+            guard self.openPreference == .rex, let url = link?.url else {
+                self.pendingNavigation = nil
+                self.navigate(route, fromAlert: fromAlert, allowRex: false)
+                return
+            }
+            self.launch(url) { [weak self] opened in
+                guard let self, self.pendingNavigation?.id == attempt.id else { return }
+                if opened {
+                    self.finish(attempt, opened: true, backup: false)
+                } else {
+                    self.pendingNavigation = nil
+                    self.navigate(route, fromAlert: fromAlert, allowRex: false)
+                }
+            }
+        }
+    }
+
     private func finish(_ attempt:NavigationAttempt,opened:Bool,backup:Bool) {
         guard pendingNavigation?.id==attempt.id else {return}
         if opened {pendingNavigation=nil;selectedSession=nil;return}

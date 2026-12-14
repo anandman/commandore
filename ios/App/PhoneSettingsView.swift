@@ -26,6 +26,15 @@ struct PhoneSettingsView:View {
                         }
                     }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
                 }
+                if store.snapshot.paired {
+                    PhoneSettingsSection(title: "Session links") {
+                        Picker("Open sessions in", selection: $store.openPreference) {
+                            Text("Native app").tag(PhoneSessionOpenPreference.native)
+                            Text("Rex when available").tag(PhoneSessionOpenPreference.rex)
+                        }
+                        .padding(16)
+                    }
+                }
                 if store.selectedWidget?.agents != nil {
                     PhoneSettingsSection(title: "Display") {
                         VStack(alignment: .leading, spacing: 10) {

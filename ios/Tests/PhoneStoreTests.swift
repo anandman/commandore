@@ -10,6 +10,18 @@ private final class StoreTestCredentials:PhoneCredentialStore,@unchecked Sendabl
 }
 private struct StoreTestClient:PhoneFetching {
     let feed:PublishedWidgetFeed?
+    let rexLink: RexTabLink?
+
+    init(feed: PublishedWidgetFeed?, rexLink: RexTabLink? = nil) {
+        self.feed = feed
+        self.rexLink = rexLink
+    }
+
+    func rexTab(for route: PhoneRoute, pairing: PhonePairing) async throws -> RexTabLink? {
+        guard let feed, route.resolve(in: feed) != nil else { return nil }
+        return rexLink
+    }
+
     func fetch(_ pairing:PhonePairing)async throws->PublishedWidgetFeed {
         guard let feed else {throw PhoneFetchError.unauthorized};return feed
     }
@@ -42,6 +54,46 @@ final class PhoneStoreTests:XCTestCase {
         XCTAssertNil(store.selectedSession)
         store.settingsDismissed()
         XCTAssertEqual(store.selectedSession?.id, fixture.row.id)
+    }
+
+    @MainActor func testRexPreferenceOpensTheSameTabFromRowsWidgetsAndAlerts() async throws {
+        let tab = RexTabLink(windowID: "window:12345678-1234-4234-8234-123456789001")
+        let fixture = try linkedFixture(provider: "codex", url: "codex://threads/fixture", rexLink: tab)
+        defer { try? FileManager.default.removeItem(at: fixture.repository.cache.directory) }
+        let route = AgentNotificationRoute(publisherID: fixture.route.publisherID, widgetID: fixture.route.widgetID, rowID: fixture.route.rowID)
+        let envelope = try AgentNotificationPreview(agentName: "Fixture", kind: .done, route: route).seal(pairingToken: pairing().token)
+        for action in 0..<3 {
+            let opened = expectation(description: "Rex tab opened")
+            let store = PhoneStore(repository: fixture.repository, launch: { url, finish in
+                XCTAssertEqual(url, tab.url)
+                finish(true)
+                opened.fulfill()
+            }, openPreference: .rex)
+            switch action {
+            case 0: store.open(fixture.row)
+            case 1: store.handle(fixture.route.url)
+            default: store.handleNotification(envelope)
+            }
+            await fulfillment(of: [opened], timeout: 2)
+            XCTAssertNil(store.selectedSession)
+        }
+    }
+
+    @MainActor func testRexUnavailableOrRejectedFallsBackToExactProvider() async throws {
+        for link in [nil, RexTabLink(windowID: "window:12345678-1234-4234-8234-123456789001")] {
+            let fixture = try linkedFixture(provider: "codex", url: "codex://threads/fixture", rexLink: link)
+            defer { try? FileManager.default.removeItem(at: fixture.repository.cache.directory) }
+            let opened = expectation(description: "Exact provider URL opened")
+            let store = PhoneStore(repository: fixture.repository, launch: { url, finish in
+                if url.scheme == "rex" { finish(false); return }
+                XCTAssertEqual(url.absoluteString, "codex://threads/fixture")
+                finish(true)
+                opened.fulfill()
+            }, openPreference: .rex)
+            store.open(fixture.row)
+            await fulfillment(of: [opened], timeout: 2)
+            XCTAssertNil(store.selectedSession)
+        }
     }
 
     @MainActor func testBackgroundTaskSheetBuildsQualifiedRoleCommandWithoutOpeningProvider()throws {
@@ -237,7 +289,7 @@ final class PhoneStoreTests:XCTestCase {
         store.settingsDismissed()
         XCTAssertEqual(store.earlierSelection,route)
     }
-    private func linkedFixture(provider:String,url:String,authorized:Bool=true)throws->(repository:PhoneRepository,route:PhoneRoute,row:PublishedAgentRow) {
+    private func linkedFixture(provider:String,url:String,authorized:Bool=true,rexLink:RexTabLink?=nil)throws->(repository:PhoneRepository,route:PhoneRoute,row:PublishedAgentRow) {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let credentials=StoreTestCredentials();credentials.value=try pairing()
         let session=AgentSession(id:"fixture",provider:provider,title:"Fixture",project:"Project",state:.working,updatedAt:Date(),
@@ -246,7 +298,7 @@ final class PhoneStoreTests:XCTestCase {
         let widget=PublishedWidget(id:UUID(),name:"Agents",agents:agents)
         let feed=PublishedWidgetFeed(publisherID:UUID(),publisherName:"Publisher",publishedAt:Date(),widgets:[widget])
         let cache=PhoneSnapshotCache(directory:root);try cache.store(feed,fetchedAt:Date())
-        return (PhoneRepository(cache:cache,credentials:credentials,client:StoreTestClient(feed:authorized ? feed : nil)),
+        return (PhoneRepository(cache:cache,credentials:credentials,client:StoreTestClient(feed:authorized ? feed : nil,rexLink:rexLink)),
                 PhoneRoute(publisherID:feed.publisherID,widgetID:widget.id,rowID:agents.rows[0].id),agents.rows[0])
     }
     private func pairing()throws->PhonePairing {
