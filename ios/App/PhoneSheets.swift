@@ -84,7 +84,7 @@ struct PhoneSessionDetail:View {
                         .foregroundStyle(PhoneAgentStatus(row).color)
                     Text(row.session.providerTitle).font(.subheadline.weight(.semibold)).foregroundStyle(PhonePalette.secondary)
                     if let date=row.sourceObservedAt {Text("As of \(date.formatted(date:.abbreviated,time:.shortened))").font(.caption).foregroundStyle(PhonePalette.secondary)}
-                    if row.session.openURLs?.iOS?.url != nil || store.openPreference == .rex {
+                    if row.session.openURLs?.iOS?.url != nil || (store.openPreference == .rex && store.rexLinkAvailable) {
                         Button("Open session") {store.openSelectedSession()}.buttonStyle(.borderedProminent)
                         if let target=row.session.openURLs?.iOS,target.fallbackURL != nil {
                             Button(target.fallbackLabel ?? "Open backup link") {store.openSelectedSession(backup:true)}.buttonStyle(.bordered)

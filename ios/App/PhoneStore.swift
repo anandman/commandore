@@ -59,6 +59,8 @@ enum PhoneSessionOpenPreference: String {
     typealias LaunchCompletion = @MainActor @Sendable (Bool)->Void
     typealias SessionLauncher = @MainActor (URL,@escaping LaunchCompletion)->Void
     private let launch:SessionLauncher
+    private let canOpenRex: () -> Bool
+    var rexLinkAvailable: Bool { canOpenRex() }
     let preview:Bool
     let notifications:PhoneNotifications?
     private var unpairing=false
@@ -75,12 +77,18 @@ enum PhoneSessionOpenPreference: String {
             let repository=try PhoneRepository.live()
             #endif
             self.init(repository:repository,preview:preview,notifications:preview ? nil : .live(),
-                      deviceWidgets:preview ? nil : PhoneDeviceWidgetRepository(phone:repository,client:PhoneFeedClient()))
+                      deviceWidgets:preview ? nil : PhoneDeviceWidgetRepository(phone:repository,client:PhoneFeedClient()),
+                      canOpenRex: {
+                          guard let url = URL(string: "rex://tab") else { return false }
+                          return UIApplication.shared.canOpenURL(url)
+                      })
         } catch {self.init(repository:nil,preview:preview);message=error.localizedDescription}
     }
     init(repository:PhoneRepository?,preview:Bool=false,notifications:PhoneNotifications?=nil,launch:SessionLauncher?=nil,
-         deviceWidgets:PhoneDeviceWidgetRepository?=nil, openPreference: PhoneSessionOpenPreference? = nil) {
+         deviceWidgets:PhoneDeviceWidgetRepository?=nil, openPreference: PhoneSessionOpenPreference? = nil,
+         canOpenRex: @escaping () -> Bool = { true }) {
         self.preview=preview;self.repository=repository;self.notifications=notifications;self.deviceWidgets=deviceWidgets
+        self.canOpenRex = canOpenRex
         self.openPreference = openPreference ?? UserDefaults.standard.string(forKey: PhoneSessionOpenPreference.defaultsKey)
             .flatMap(PhoneSessionOpenPreference.init(rawValue:)) ?? .native
         self.launch=launch ?? {url,completion in UIApplication.shared.open(url,options:[:],completionHandler:completion)}
@@ -300,7 +308,7 @@ enum PhoneSessionOpenPreference: String {
             message="This session is no longer in the published widget. Refresh the list on your Mac and this device.";return
         }
         selectedWidgetID=route.widgetID
-        if allowRex, !backup, !preview, openPreference == .rex,
+        if allowRex, !backup, !preview, openPreference == .rex, rexLinkAvailable,
            snapshot.state != .offline, row.freshness(at: Date()) == .current, let repository {
             tryRex(route, fromAlert: fromAlert, repository: repository)
             return

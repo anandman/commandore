@@ -96,6 +96,26 @@ final class PhoneStoreTests:XCTestCase {
         }
     }
 
+    @MainActor func testUnavailableRexHandlerKeepsNativeRowsAndAlertDetails() throws {
+        let tab = RexTabLink(windowID: "window:12345678-1234-4234-8234-123456789001")
+        let fixture = try linkedFixture(provider: "codex", url: "codex://threads/fixture", rexLink: tab)
+        defer { try? FileManager.default.removeItem(at: fixture.repository.cache.directory) }
+        var opened = [String]()
+        let store = PhoneStore(repository: fixture.repository, launch: { url, finish in
+            opened.append(url.absoluteString)
+            finish(true)
+        }, openPreference: .rex, canOpenRex: { false })
+        store.open(fixture.row)
+        XCTAssertEqual(opened, ["codex://threads/fixture"])
+
+        let route = AgentNotificationRoute(publisherID: fixture.route.publisherID,
+                                           widgetID: fixture.route.widgetID, rowID: fixture.route.rowID)
+        let alert = AgentNotificationPreview(agentName: "Fixture", kind: .done, route: route)
+        store.handleNotification(try alert.seal(pairingToken: pairing().token))
+        XCTAssertEqual(store.selectedSession?.id, fixture.row.id)
+        XCTAssertEqual(opened.count, 1)
+    }
+
     @MainActor func testBackgroundTaskSheetBuildsQualifiedRoleCommandWithoutOpeningProvider()throws {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer {try? FileManager.default.removeItem(at:root)}

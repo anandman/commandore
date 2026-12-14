@@ -74,7 +74,7 @@ Commandore has a different identity from the retired Wokintosh companion, so mov
 
 ## Open sessions in Rex on iPhone and iPad
 
-In Commandore Settings → Session links, choose **Rex when available**. The preference applies to app rows, widget rows, and session alerts on that device. Rex needs the source host in its own saved hosts. FleetBridge checks for a current match in a single-pane tab before offering the link. If the lookup is unavailable or iOS cannot open Rex, rows use the existing native provider link and alerts show session details. Tabs with splits use the existing route so a tap does not open a neighboring pane.
+In Commandore Settings → Session links, choose **Rex when available**. The preference applies to app rows, widget rows, and session alerts on that device. Direct routing requires a Rex build that registers the tab link with iOS or iPadOS, and Rex needs the source host in its saved hosts. Settings shows when the device cannot open Rex tab links. FleetBridge checks for a current match in a single-pane tab before offering the link. If the lookup is unavailable or iOS cannot open Rex, rows use the existing native provider link and alerts show session details. Tabs with splits use the existing route so a tap does not open a neighboring pane.
 
 ## Arrange the agent list
 

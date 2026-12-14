@@ -28,9 +28,15 @@ struct PhoneSettingsView:View {
                 }
                 if store.snapshot.paired {
                     PhoneSettingsSection(title: "Session links") {
-                        Picker("Open sessions in", selection: $store.openPreference) {
-                            Text("Native app").tag(PhoneSessionOpenPreference.native)
-                            Text("Rex when available").tag(PhoneSessionOpenPreference.rex)
+                        VStack(alignment: .leading, spacing: 10) {
+                            Picker("Open sessions in", selection: $store.openPreference) {
+                                Text("Native app").tag(PhoneSessionOpenPreference.native)
+                                Text("Rex when available").tag(PhoneSessionOpenPreference.rex)
+                            }
+                            if store.openPreference == .rex && !store.rexLinkAvailable {
+                                Text("Rex tab links are unavailable on this device. Commandore opens the native app.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         .padding(16)
                     }
