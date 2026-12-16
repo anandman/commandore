@@ -47,15 +47,13 @@ struct AgentWidgetContentView: View {
         let rows = Array(presentation.rows.prefix(limit))
         let twoColumns = AgentWidgetLayout.size(for: family).columns == 2
         let split = (rows.count + 1) / 2
-        let statuses = presentation.rows.map(PhoneAgentStatus.init)
-        let blocked = statuses.filter { $0 == .blocked }.count
-        let needsYou = statuses.filter { $0 == .needsYou }.count
+        let needsYou = max(agents.attentionCount, presentation.rows.filter { PhoneAgentStatus($0).isAttention }.count)
         let timestamp = WidgetTimestamp(rows: rows, source: agents.sourceObservedAt,
                                         offline: entry.connection == .offline || (agents.offlineSourceCount ?? 0) > 0,
                                         at: entry.date)
         let outdated = timestamp.offline || timestamp.stale
         return VStack(alignment: .leading, spacing: 4) {
-            header(widget.name, needsYou: needsYou, blocked: blocked)
+            header(widget.name, needsYou: needsYou)
             if rows.isEmpty {
                 Text(emptyLabel(count: presentation.totalCount, timestamp: timestamp))
                     .font(.caption).foregroundStyle(secondary).lineLimit(1)
@@ -108,14 +106,13 @@ struct AgentWidgetContentView: View {
         .accessibilityHidden(true)
     }
 
-    private func header(_ title: String, needsYou: Int, blocked: Int) -> some View {
+    private func header(_ title: String, needsYou: Int) -> some View {
         HStack(spacing: 6) {
             brandMark
             Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             summary(needsYou, status: .needsYou)
-            summary(blocked, status: .blocked)
         }
         .overlay(alignment: .bottom) {
             rule.overlay(alignment: .leading) {

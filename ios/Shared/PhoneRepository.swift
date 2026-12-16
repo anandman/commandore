@@ -8,9 +8,11 @@ protocol PhoneCredentialStore:Sendable {
 }
 protocol PhoneFetching:Sendable {
     func fetch(_ pairing:PhonePairing)async throws->PublishedWidgetFeed
+    func rexTab(for route: PhoneRoute, pairing: PhonePairing) async throws -> RexTabLink?
     func perform(_ command:AgentControlCommand,pairing:PhonePairing)async throws->PublishedWidgetFeed
 }
 extension PhoneFetching {
+    func rexTab(for route: PhoneRoute, pairing: PhonePairing) async throws -> RexTabLink? { nil }
     func perform(_ command:AgentControlCommand,pairing:PhonePairing)async throws->PublishedWidgetFeed {throw AgentControlError.disabled}
 }
 extension PhoneFeedClient:PhoneFetching {}
@@ -21,6 +23,7 @@ struct PhoneSnapshot:Sendable {
     let lastFetchedAt:Date?
     let paired:Bool
     var actionMessage:String?=nil
+    var generation: UUID? = nil
     static let empty=PhoneSnapshot(feed:nil,state:.unpaired,lastFetchedAt:nil,paired:false)
 }
 
@@ -33,11 +36,24 @@ struct PhoneRepository:Sendable {
               group.hasPrefix("group."),!group.contains("$("),group.rangeOfCharacter(from:.whitespacesAndNewlines)==nil else {throw PhoneStorageError.notConfigured}
         return group
     }
-    static func live()throws->PhoneRepository {
-        let group=try appGroupIdentifier(in:Bundle.main.infoDictionary)
-        guard let directory=FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:group) else {throw PhoneStorageError.notConfigured}
-        return PhoneRepository(cache:PhoneSnapshotCache(directory:directory.appendingPathComponent("PublishedWidgets",isDirectory:true)),
-                               credentials:try KeychainPhoneCredentials(),client:PhoneFeedClient())
+    private static func liveCacheDirectory() throws -> URL {
+        let group = try appGroupIdentifier(in: Bundle.main.infoDictionary)
+        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
+            throw PhoneStorageError.notConfigured
+        }
+        return directory.appendingPathComponent("PublishedWidgets", isDirectory: true)
+    }
+    static func live() throws -> PhoneRepository {
+        PhoneRepository(cache: PhoneSnapshotCache(directory: try liveCacheDirectory()),
+                        credentials: try KeychainPhoneCredentials(), client: PhoneFeedClient())
+    }
+    static func widgetDisplayAllowed(for feed: PhoneWidgetCachedFeed, generation: UUID?) -> Bool {
+        guard let generation, let directory = try? liveCacheDirectory() else { return false }
+        return PhoneRepositoryCoordinator(directory: directory).widgetDisplayAllowed(for: feed, generation: generation)
+    }
+    /// Called with the pairing lock held by the cache transaction.
+    func setWidgetDisplayAllowed(_ allowed: Bool, for feed: PhoneWidgetCachedFeed, generation: UUID) throws {
+        try coordinator.setWidgetDisplayAllowed(allowed, for: feed, generation: generation)
     }
     private var coordinator:PhoneRepositoryCoordinator {PhoneRepositoryCoordinator(directory:cache.directory)}
     func snapshot()throws->PhoneSnapshot {
@@ -47,11 +63,27 @@ struct PhoneRepository:Sendable {
         let status=cache.status()
         // Revocation stays effective even if a locked Keychain prevented deleting the credential.
         guard status.state != .authorizationRequired,try credentials.load() != nil else {
-            if cache.load() != nil {try cache.requirePairing()}
+            if status.publisherID != nil || cache.load() != nil {
+                try coordinator.advanceGeneration()
+                try cache.requirePairing()
+            }
             return PhoneSnapshot(feed:nil,state:status.state == .authorizationRequired ? .authorizationRequired : .unpaired,lastFetchedAt:nil,paired:false)
         }
         let feed=cache.load()
-        return PhoneSnapshot(feed:feed,state:feed==nil ? .offline : status.state,lastFetchedAt:status.lastFetchedAt,paired:true,actionMessage:coordinator.actionMessage())
+        return PhoneSnapshot(feed: feed, state: feed == nil ? .offline : status.state, lastFetchedAt: status.lastFetchedAt,
+                             paired: true, actionMessage: coordinator.actionMessage(), generation: try coordinator.generation())
+    }
+
+    /// Check only the small status and generation files unless a widget wrote a newer result.
+    func current(_ candidate: PhoneSnapshot) async throws -> PhoneSnapshot {
+        try coordinator.withLock {
+            let status = cache.status()
+            if let generation = candidate.generation, try coordinator.generation() == generation,
+               status.lastFetchedAt == candidate.lastFetchedAt, status.state == candidate.state {
+                return candidate
+            }
+            return try snapshotLocked()
+        }
     }
     func notificationPairing()throws->PhonePairing? {
         try coordinator.withLock {
@@ -59,6 +91,55 @@ struct PhoneRepository:Sendable {
             return try credentials.load()
         }
     }
+    typealias WidgetContext = (pairing: PhonePairing, publisherID: UUID, generation: UUID)
+
+    func widgetRefreshContext() throws -> WidgetContext? {
+        try withCurrentWidgetContext { $0 }
+    }
+
+    func withCurrentWidgetContext<Value>(_ perform: (WidgetContext) throws -> Value) throws -> Value? {
+        try coordinator.withLock {
+            let status = cache.status()
+            guard status.state != .authorizationRequired, let pairing = try credentials.load(),
+                  let publisherID = status.publisherID ?? cache.load()?.publisherID else { return nil }
+            return try perform((pairing, publisherID, coordinator.generation()))
+        }
+    }
+
+    func withWidgetContext<Value>(generation: UUID, publisherID: UUID, perform: () throws -> Value) throws -> Value? {
+        try coordinator.withLock {
+            let status = cache.status()
+            guard status.state != .authorizationRequired, try coordinator.generation() == generation,
+                  try credentials.load() != nil, (status.publisherID ?? cache.load()?.publisherID) == publisherID else { return nil }
+            return try perform()
+        }
+    }
+
+    func revokeWidgetContext(generation: UUID, publisherID: UUID) throws {
+        _ = try withWidgetContext(generation: generation, publisherID: publisherID) {
+            try coordinator.advanceGeneration()
+            try cache.requirePairing()
+            try credentials.remove()
+        }
+    }
+
+    func rexTab(for route: PhoneRoute) async throws -> RexTabLink? {
+        let context = try coordinator.withLock { () -> (PhonePairing, UUID)? in
+            let snapshot = try snapshotLocked()
+            guard let feed = snapshot.feed, route.resolve(in: feed) != nil,
+                  let pairing = try credentials.load() else { return nil }
+            return (pairing, try coordinator.generation())
+        }
+        guard let (pairing, generation) = context else { return nil }
+        let link = try await client.rexTab(for: route, pairing: pairing)
+        return try coordinator.withLock {
+            let snapshot = try snapshotLocked()
+            guard try coordinator.generation() == generation, let feed = snapshot.feed,
+                  route.resolve(in: feed) != nil else { return nil }
+            return link
+        }
+    }
+
     func pair(_ pairing:PhonePairing)throws {
         try coordinator.withLock {
             try coordinator.advanceGeneration()
@@ -75,9 +156,10 @@ struct PhoneRepository:Sendable {
             try cache.clear()
         }
     }
-    func refresh(acknowledgingActionError:Bool=false)async throws->PhoneSnapshot {
+    func refresh(acknowledgingActionError: Bool = false) async throws -> PhoneSnapshot {
         let request:(PhonePairing,UUID,UUID)?=try coordinator.withLock {
-            guard !coordinator.actionInProgress(),cache.status().state != .authorizationRequired,let pairing=try credentials.load() else {return nil}
+            let status = cache.status()
+            guard !coordinator.actionInProgress(),status.state != .authorizationRequired,let pairing=try credentials.load() else {return nil}
             return (pairing,try coordinator.generation(),try coordinator.beginRequest())
         }
         guard let (pairing,generation,requestID)=request else {return try snapshot()}
@@ -91,7 +173,12 @@ struct PhoneRepository:Sendable {
             guard try coordinator.generation()==generation,coordinator.latestRequest()==requestID,try credentials.load()==pairing,
                   cache.status().state != .authorizationRequired else {return try snapshotLocked()}
             switch result {
-            case .success(let feed):try cache.store(feed,fetchedAt:Date());if acknowledgingActionError {try coordinator.setActionMessage(nil)}
+            case .success(let feed):
+                if let prior = cache.status().publisherID ?? cache.load()?.publisherID, prior != feed.publisherID {
+                    try coordinator.advanceGeneration()
+                }
+                try cache.store(feed, fetchedAt: Date())
+                if acknowledgingActionError { try coordinator.setActionMessage(nil) }
             case .failure(is CancellationError):break
             case .failure(PhoneFetchError.unauthorized):
                 try coordinator.advanceGeneration()

@@ -2,6 +2,10 @@ import Foundation
 import Darwin
 import FleetBridgeCore
 
+enum PhoneWidgetCachedFeed: String {
+    case usage, gitea
+}
+
 /// A short cross-process transaction for the app and WidgetKit extension.
 /// Never hold this lock while fetching or waiting on another task.
 struct PhoneRepositoryCoordinator {
@@ -26,9 +30,40 @@ struct PhoneRepositoryCoordinator {
     }
     @discardableResult func advanceGeneration()throws->UUID {
         try? FileManager.default.removeItem(at: deviceWidgetCacheURL)
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("usage.json"))
+        try? FileManager.default.removeItem(at: displayMarker(.usage))
+        try? FileManager.default.removeItem(at: displayMarker(.gitea))
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("gitea-issues.json"))
         try? FileManager.default.removeItem(at:leaseURL);try? setActionMessage(nil)
         return try writeID(to:generationURL)
     }
+    /// Called inside a widget cache transaction. Timeline views only read these short markers.
+    func setWidgetDisplayAllowed(_ allowed: Bool, for feed: PhoneWidgetCachedFeed, generation: UUID) throws {
+        let url = displayMarker(feed)
+        if allowed {
+            if markerID(at: url) == generation { return }
+            try writeID(generation, to: url)
+        } else if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    func widgetDisplayAllowed(for feed: PhoneWidgetCachedFeed, generation: UUID) -> Bool {
+        markerID(at: displayMarker(feed)) == generation && markerID(at: generationURL) == generation
+    }
+
+    private func displayMarker(_ feed: PhoneWidgetCachedFeed) -> URL {
+        directory.appendingPathComponent("\(feed.rawValue)-visible-generation")
+    }
+
+    private func markerID(at url: URL) -> UUID? {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        guard let data = try? file.read(upToCount: 37), data.count == 36,
+              let text = String(data: data, encoding: .utf8) else { return nil }
+        return UUID(uuidString: text)
+    }
+
     func beginRequest()throws->UUID {try writeID(to:requestURL)}
     func latestRequest()->UUID? {
         guard let data=try? Data(contentsOf:requestURL),let text=String(data:data,encoding:.utf8) else {return nil}
@@ -59,8 +94,11 @@ struct PhoneRepositoryCoordinator {
     }
     private func writeID(to url:URL)throws->UUID {
         let id=UUID()
-        try Data(id.uuidString.utf8).write(to:url,options:.atomic)
-        try FileManager.default.setAttributes([.posixPermissions:0o600,.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:url.path)
+        try writeID(id, to: url)
         return id
+    }
+    private func writeID(_ id: UUID, to url: URL) throws {
+        try Data(id.uuidString.utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }

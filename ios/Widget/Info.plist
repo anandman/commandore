@@ -20,14 +20,16 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CommandoreAPNSEnvironment</key>
+	<string>$(COMMANDORE_APNS_ENVIRONMENT)</string>
+	<key>CommandoreAppGroupIdentifier</key>
+	<string>$(COMMANDORE_APP_GROUP_ID)</string>
+	<key>CommandoreKeychainAccessGroup</key>
+	<string>$(AppIdentifierPrefix)$(COMMANDORE_BUNDLE_ID).shared</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
-	<key>CommandoreAppGroupIdentifier</key>
-	<string>$(COMMANDORE_APP_GROUP_ID)</string>
-	<key>CommandoreKeychainAccessGroup</key>
-	<string>$(AppIdentifierPrefix)$(COMMANDORE_BUNDLE_ID).shared</string>
 </dict>
 </plist>

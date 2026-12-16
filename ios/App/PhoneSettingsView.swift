@@ -26,6 +26,21 @@ struct PhoneSettingsView:View {
                         }
                     }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
                 }
+                if store.snapshot.paired {
+                    PhoneSettingsSection(title: "Session links") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Picker("Open sessions in", selection: $store.openPreference) {
+                                Text("Native app").tag(PhoneSessionOpenPreference.native)
+                                Text("Rex when available").tag(PhoneSessionOpenPreference.rex)
+                            }
+                            if store.openPreference == .rex && !store.rexLinkAvailable {
+                                Text("Rex tab links are unavailable on this device. Commandore opens the native app.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(16)
+                    }
+                }
                 if store.selectedWidget?.agents != nil {
                     PhoneSettingsSection(title: "Display") {
                         VStack(alignment: .leading, spacing: 10) {
@@ -89,6 +104,8 @@ private struct PhoneNotificationSettings: View {
                         .frame(minHeight: 44)
                     Toggle("Done", isOn: setting(.done, enabled: notifications.preferences.done))
                         .frame(minHeight: 44)
+                    Toggle("Needs Anand Decisions", isOn: setting(.decision, enabled: notifications.preferences.decisions == true))
+                        .frame(minHeight: 44)
                 }
                 .font(.body)
                 .tint(PhonePalette.purple)
@@ -119,7 +136,7 @@ private struct PhoneNotificationSettings: View {
 
     private var statusText: String {
         switch notifications.status {
-        case .off, .ready: return "Alerts follow the selected Agent list. When available, previews show the agent name and a short verified status."
+        case .off, .ready: return "Agent alerts follow the selected list. Needs Anand alerts follow newly assigned Gitea decisions."
         case .needsAgentList: return "Choose a published Agent list to receive alerts."
         case .systemPermissionRequired: return "Allow notifications for Commandore in your device’s Settings."
         case .registrationFailed: return "This device couldn’t register for notifications."

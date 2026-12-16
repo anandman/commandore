@@ -12,7 +12,8 @@ struct AgentListSections<Row: View>: View {
                     let first = section.rows.first?.id == session.id
                     let last = section.rows.last?.id == session.id
                     VStack(spacing: 0) {
-                        row(session, section.status == nil)
+                        let showStatus = section.status == nil || PhoneAgentStatus(session) != section.status
+                        row(session, showStatus)
                         if !last {
                             Rectangle().fill(PhonePalette.rule).frame(height: 1)
                                 .padding(.horizontal, 12)

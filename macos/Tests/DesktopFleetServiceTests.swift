@@ -61,6 +61,7 @@ import XCTest
         XCTAssertEqual(launcher.starts, 1)
 
         try launcher.stop()
+        await store.refresh()
         let recoveredClient = try await connection.client()
         let recovered = try await recoveredClient.snapshot()
         XCTAssertEqual(recovered.state.configuration.views.first?.name, "Shared Fleet")

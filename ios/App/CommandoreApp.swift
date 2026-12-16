@@ -11,15 +11,16 @@ import FleetBridgeCore
         WindowGroup {
             PhoneRootView(store:store)
                 .onOpenURL {store.handle($0)}
-                .task {
-                    notificationDelegate.connect(store.notifications, openAlert: store.handleNotification)
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    guard phase == .active else { return }
+                    notificationDelegate.connect(store.notifications, openAlert: store.handleNotification,
+                                                 openDecision: store.handleDecisionNotification)
                     store.notifications?.activate()
-                    await store.refresh()
-                }
-                .onChange(of:scenePhase) {_,phase in
-                    if phase == .active {
-                        store.notifications?.activate()
-                        Task {await store.refresh()}
+                    Task {
+                        async let tabRefresh: Void = store.refreshSelectedTab()
+                        await store.refresh()
+                        await tabRefresh
+                        if #available(iOS 26.0, *) { await PhoneWidgetRefresh.live()?.updateFromWidgetKit() }
                     }
                 }
         }
