@@ -139,6 +139,8 @@ struct CommandoreWidgetBundle: WidgetBundle {
         CommandoreAgentWidget()
         CommandoreNowPlayingWidget()
         CommandoreSystemWidget()
+        CommandoreUsageWidget()
+        CommandoreGiteaWidget()
     }
 }
 
@@ -153,6 +155,8 @@ private struct CommandorePushWidgetBundle: WidgetBundle {
         RefreshableWidget<CommandoreAgentWidget>()
         RefreshableWidget<CommandoreNowPlayingWidget>()
         RefreshableWidget<CommandoreSystemWidget>()
+        CommandoreUsageWidget()
+        CommandoreGiteaWidget()
     }
 }
 

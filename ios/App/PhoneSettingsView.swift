@@ -104,6 +104,8 @@ private struct PhoneNotificationSettings: View {
                         .frame(minHeight: 44)
                     Toggle("Done", isOn: setting(.done, enabled: notifications.preferences.done))
                         .frame(minHeight: 44)
+                    Toggle("Needs Anand Decisions", isOn: setting(.decision, enabled: notifications.preferences.decisions == true))
+                        .frame(minHeight: 44)
                 }
                 .font(.body)
                 .tint(PhonePalette.purple)
@@ -134,7 +136,7 @@ private struct PhoneNotificationSettings: View {
 
     private var statusText: String {
         switch notifications.status {
-        case .off, .ready: return "Alerts follow the selected Agent list. When available, previews show the agent name and a short verified status."
+        case .off, .ready: return "Agent alerts follow the selected list. Needs Anand alerts follow newly assigned Gitea decisions."
         case .needsAgentList: return "Choose a published Agent list to receive alerts."
         case .systemPermissionRequired: return "Allow notifications for Commandore in your device’s Settings."
         case .registrationFailed: return "This device couldn’t register for notifications."

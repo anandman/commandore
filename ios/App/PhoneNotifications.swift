@@ -5,12 +5,13 @@ import UserNotifications
 import FleetBridgeCore
 
 @MainActor final class PhoneNotifications: ObservableObject {
-    enum Kind { case needsYou, done }
+    enum Kind { case needsYou, done, decision }
 
     struct Preferences: Codable, Equatable {
         var needsYou = false
         var done = false
-        var enabled: Bool { needsYou || done }
+        var decisions: Bool?
+        var enabled: Bool { needsYou || done || decisions == true }
     }
 
     struct Context: Equatable {
@@ -43,7 +44,7 @@ import FleetBridgeCore
 
         var options: AgentNotificationOptions {
             AgentNotificationOptions(deviceToken: token, environment: environment, viewID: viewID,
-                                     needsYou: preferences.needsYou, done: preferences.done)
+                                     needsYou: preferences.needsYou, done: preferences.done, decisions: preferences.decisions)
         }
     }
 
@@ -69,6 +70,7 @@ import FleetBridgeCore
     private var requestedAPNs = false
     private var failedAPNs = false
     private var confirmedSubscription: Subscription?
+    private var lastConfirmation: Date?
     private var syncTask: Task<Void, Never>?
     private var syncAgain = false
 
@@ -159,6 +161,7 @@ import FleetBridgeCore
         switch kind {
         case .needsYou: next.preferences.needsYou = enabled
         case .done: next.preferences.done = enabled
+        case .decision: next.preferences.decisions = enabled
         }
         guard next.preferences != preferences else { return }
         if !enabled && hasRegistration { next.needsReplacement = true }
@@ -168,9 +171,13 @@ import FleetBridgeCore
     }
 
     func activate() {
-        confirmedSubscription = nil
-        requestedAPNs = false
-        failedAPNs = false
+        if let lastConfirmation, !(0..<(24 * 3600)).contains(Date().timeIntervalSince(lastConfirmation)) {
+            confirmedSubscription = nil
+        }
+        if deviceToken == nil {
+            requestedAPNs = false
+            failedAPNs = false
+        }
         scheduleSync()
     }
 
@@ -181,6 +188,7 @@ import FleetBridgeCore
     }
 
     func retry() async {
+        confirmedSubscription = nil
         activate()
         await syncTask?.value
     }
@@ -281,7 +289,10 @@ import FleetBridgeCore
                     next.needsReplacement = false
                     guard save(next) else { return }
                 }
-                confirmedSubscription = subscription
+                if receipt.deliveryConfigured {
+                    confirmedSubscription = subscription
+                    lastConfirmation = .now
+                }
             }
             status = !receipt.deliveryConfigured ? .deliveryUnavailable : receipt.registered ? .ready : .syncPending
         } catch {

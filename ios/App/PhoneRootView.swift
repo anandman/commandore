@@ -1,26 +1,34 @@
 import SwiftUI
+import UIKit
 import FleetBridgeCore
 
 struct PhoneRootView: View {
     @ObservedObject var store: PhoneStore
 
+    @State private var usesFittedTabs = false
+
     var body: some View {
         VStack(spacing: 0) {
-            CommandoreToolbar {
-                VStack(spacing: 0) {
-                    header
-                    if store.snapshot.paired, store.selectedWidget?.agents != nil {
-                        controls
-                    }
+            CommandoreToolbar { header }
+            if usesFittedTabs {
+                PhoneFittedTabBar(selection: $store.tab)
+            }
+            TabView(selection: $store.tab) {
+                ForEach(PhoneAppTab.allCases, id: \.self) { tab in
+                    content(for: tab)
+                        .toolbar(usesFittedTabs ? .hidden : .automatic, for: .tabBar)
+                        .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                        .tag(tab)
                 }
             }
-            if store.snapshot.paired, let agents = store.selectedWidget?.agents {
-                TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                    agentList(agents, at: timeline.date)
-                }
-            } else {
-                emptyState
-            }
+        }
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.size.width < 800
+        } action: { narrow in
+            usesFittedTabs = UIDevice.current.userInterfaceIdiom == .pad && narrow
+        }
+        .task(id: store.tabLoadKey) {
+            await store.refreshSelectedTab()
         }
         .background(PhonePalette.canvas.ignoresSafeArea())
         .tint(PhonePalette.purple)
@@ -40,6 +48,38 @@ struct PhoneRootView: View {
         }
     }
 
+    @ViewBuilder private func content(for tab: PhoneAppTab) -> some View {
+        switch tab {
+        case .agents:
+            agentsTab
+        case .usage:
+            PhoneUsageView(snapshot: store.visibleUsageSnapshot, refresh: { await store.refreshUsage(manual: true) })
+        case .system:
+            PhoneSystemTab(snapshot: store.deviceSnapshot, paired: store.snapshot.paired,
+                           refresh: { await store.refreshDevices(acknowledgingPlaybackError: true) })
+        case .nowPlaying:
+            PhoneNowPlayingTab(snapshot: store.deviceSnapshot, paired: store.snapshot.paired,
+                               performing: store.performingPlayback,
+                               refresh: { await store.refreshDevices(acknowledgingPlaybackError: true) },
+                               control: store.performPlayback)
+        case .gitea:
+            PhoneGiteaView(store: store)
+        }
+    }
+
+    private var agentsTab: some View {
+        VStack(spacing: 0) {
+            if store.snapshot.paired, let agents = store.selectedWidget?.agents {
+                CommandoreToolbar { controls }
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    agentList(agents, at: timeline.date)
+                }
+            } else {
+                emptyState
+            }
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
             PhoneRainbowMark()
@@ -48,10 +88,19 @@ struct PhoneRootView: View {
             Text("Commandore").font(.title2.weight(.bold)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if store.refreshing || store.performingAction {
+            if tabIsRefreshing {
                 ProgressView().frame(width: 44, height: 44)
             } else {
-                Button { Task { await store.refresh(acknowledgingActionError: true) } } label: {
+                Button {
+                    Task {
+                        switch store.tab {
+                        case .usage: await store.refreshUsage(manual: true)
+                        case .gitea: await store.refreshGitea(manual: true)
+                        case .agents: await store.refreshAgents(acknowledgingActionError: true)
+                        case .system, .nowPlaying: await store.refreshDevices(acknowledgingPlaybackError: true)
+                        }
+                    }
+                } label: {
                     CommandoreToolbarLabel(symbol: "arrow.clockwise")
                 }
                 .buttonStyle(.plain).accessibilityLabel("Refresh")
@@ -63,6 +112,15 @@ struct PhoneRootView: View {
         }
         .padding(.leading, 16).padding(.trailing, 10)
         .padding(.vertical, 3)
+    }
+
+    private var tabIsRefreshing: Bool {
+        switch store.tab {
+        case .usage: return store.manuallyRefreshingUsage
+        case .gitea: return store.manuallyRefreshingGitea
+        case .agents: return store.refreshing || store.performingAction
+        case .system, .nowPlaying: return store.refreshingDevices
+        }
     }
 
     private var controls: some View {
@@ -178,7 +236,7 @@ struct PhoneRootView: View {
             .frame(maxWidth: 940)
             .frame(maxWidth: .infinity)
         }
-        .refreshable { await store.refresh(acknowledgingActionError: true) }
+        .refreshable { await store.refreshAgents(acknowledgingActionError: true) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             footer(agents, presentation: presentation, at: now)
         }
@@ -234,5 +292,73 @@ struct PhoneRootView: View {
             Button("Open Settings") { store.settingsVisible = true }.buttonStyle(.borderedProminent)
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+private extension PhoneAppTab {
+    var title: LocalizedStringKey {
+        switch self {
+        case .agents: "Agents"
+        case .usage: "Usage"
+        case .system: "System"
+        case .nowPlaying: "Now Playing"
+        case .gitea: "Issues"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .agents: "terminal"
+        case .usage: "gauge.with.dots.needle.33percent"
+        case .system: "desktopcomputer"
+        case .nowPlaying: "music.note"
+        case .gitea: "tray.full"
+        }
+    }
+}
+
+private struct PhoneFittedTabBar: View {
+    @Binding var selection: PhoneAppTab
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            tabs(showTitles: true)
+            tabs(showTitles: false)
+        }
+        .padding(4)
+        .background(PhonePalette.control, in: Capsule())
+        .overlay { Capsule().strokeBorder(PhonePalette.rule, lineWidth: 1).allowsHitTesting(false) }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tabs")
+    }
+
+    private func tabs(showTitles: Bool) -> some View {
+        HStack(spacing: 2) {
+            ForEach(PhoneAppTab.allCases, id: \.self) { tab in
+                Button {
+                    selection = tab
+                } label: {
+                    Group {
+                        if showTitles {
+                            Text(tab.title).fixedSize()
+                        } else {
+                            Image(systemName: tab.symbol)
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(selection == tab ? PhonePalette.purple : .primary)
+                    .padding(.horizontal, showTitles ? 14 : 6)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .background(selection == tab ? PhonePalette.paper : .clear, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(tab.title))
+                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+            }
+        }
     }
 }

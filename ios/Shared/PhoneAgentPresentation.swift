@@ -166,10 +166,13 @@ struct PhoneAgentPresentation {
         doneTransitions = transitions.sorted()
         switch preferences.sort {
         case .status:
-            let groups = Dictionary(grouping: visible, by: PhoneAgentStatus.init)
+            let groups = Dictionary(grouping: visible) { row in
+                let status = PhoneAgentStatus(row)
+                return status.isAttention ? .needsYou : status
+            }
             sections = PhoneAgentStatus.allCases.compactMap { status in
                 groups[status].map {
-                    PhoneAgentSection(id: status.title, title: status.title, status: status, rows: $0.sorted(by: Self.newerFirst))
+                    PhoneAgentSection(id: status.title, title: status.title, status: status, rows: $0.sorted(by: Self.statusFirst))
                 }
             }
         case .recent:

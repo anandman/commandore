@@ -16,7 +16,7 @@ This is an **Alpha**. FleetBridge Sources provides native Music and Calendar rea
 
 ## Commandore for macOS
 
-[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.3). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
+[Download Commandore for macOS](https://github.com/anandman/commandore/releases/tag/macos-v1.0.4). Open the disk image and drag **Commandore** into **Applications**. The Universal build supports Apple silicon and Intel Macs running macOS 14 or later.
 
 On first launch, Commandore installs the bundled FleetBridge service and collector for your macOS account. If Wokintosh or Commandore already installed a compatible FleetBridge service of the same version or newer, Commandore reuses it and its saved configuration. Local collection requires Python 3.10 or later.
 
@@ -66,7 +66,17 @@ Before installing, the script validates the signed app, widget and notification 
 4. Add Commandore → Agents from the Home Screen widget gallery and select the desired published list if prompted.
 5. If your app and publishing Mac are configured for push, open Commandore Settings to opt into **Needs You** or **Done** alerts for the selected Agent list. Commandore can show the agent name and a short verified status while the app is closed. The device decrypts the preview with the existing pairing key. Tap a routed alert to see that session in Commandore. Generic alerts refresh the list.
 
-To add **Now Playing** or **System**, first select which machines to publish in Wokintosh **Settings → iPhone & iPad** on the publishing Mac. Refresh Commandore, add either widget from the Home Screen gallery, then long-press it and pick **Edit Widget → Machine**. Each widget has its own selection. Now Playing can also control a shared player when you allow playback controls on the publishing Mac and the source supports them. System shows CPU usage, RAM used and disk space free.
+On iPhone and iPad, the **Usage** tab shows the active account’s quota windows for each enabled CodexBar provider, including any model-specific windows. Enable CodexBar usage sharing on a FleetBridge collector with `wokintosh-agent usage-source enable`, then add **AI Usage** from the Home Screen gallery. The small widget shows a selected subscription, and larger widgets can show an overview. The readings travel through the existing private pairing. See the [FleetBridge source setup](https://github.com/anandman/fleetbridge#codexbar-subscription-usage).
+
+The **System** and **Now Playing** tabs show the same shared machine data used by their widgets. To add **Now Playing** or **System**, first select which machines to publish in Wokintosh **Settings → iPhone & iPad** on the publishing Mac. Refresh Commandore, add either widget from the Home Screen gallery, then long-press it and pick **Edit Widget → Machine**. Each widget has its own selection. Now Playing can also control a shared player when you allow playback controls on the publishing Mac and the source supports them. System shows CPU usage, RAM used and disk space free.
+
+### Gitea Issues
+
+Enroll your private project boards in FleetBridge, then open the **Issues** tab in Commandore. Add the **Gitea Issues** Home Screen widget and use **Edit Widget** to choose workflow statuses. The default shows open Needs Anand issues assigned to the board owner configured in FleetBridge. The count includes the whole filtered list. The overflow link opens that list in Commandore.
+
+Tap an issue to open the configured Gitea instance in GitBoba when installed or in the browser. GitBoba needs the matching account added. Use **Open in Browser** from a row’s context menu to switch to your existing browser session. Make replies in Gitea. If the board is tailnet-only, connect the device to Tailscale.
+
+For Lock Screen alerts on one device, enable **Needs Anand Decisions** under Commandore Settings → Notifications on that device and allow Lock Screen notifications in iOS settings. The alert contains generic text and a sealed issue reference. The widget’s status selection is independent of the alert toggle.
 
 On iOS and iPadOS 26 or later, Commandore automatically registers its installed Agents, Now Playing, and System widgets for WidgetKit push signals when paired. Delivery requires a FleetBridge hub configured for APNs. Agent alerts have their own settings. For direct development installation, set `COMMANDORE_APNS_ENVIRONMENT = development` in the ignored local signing file and enable Push Notifications for both the app and its widget extension. Apple receives a refresh signal without readings or session details. The widget fetches data over the existing tailnet pairing. iOS and iPadOS manage when background updates are delivered.
 

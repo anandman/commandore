@@ -202,6 +202,7 @@ struct DesktopAgentList: Identifiable {
             return
         } catch {
             guard generation == sourceGeneration else { return }
+            if source == .local { service.invalidateClient() }
             markOffline(error)
         }
     }

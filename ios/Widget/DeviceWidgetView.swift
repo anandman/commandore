@@ -9,7 +9,7 @@ struct DeviceWidgetView: View {
         let visible = entry.allowsRendering ? entry : .make(kind: entry.kind, snapshot: .empty, selection: nil, at: entry.date)
         DeviceWidgetContent(entry: visible)
             .containerBackground(for: .widget) { PhonePalette.paper }
-            .widgetURL(URL(string: "commandore://dashboard"))
+            .widgetURL(URL(string: entry.kind == .system ? "commandore://system" : "commandore://now-playing"))
     }
 }
 

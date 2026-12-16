@@ -13,7 +13,8 @@ final class PhoneAgentPresentationTests: XCTestCase {
             row("newer", host: "A", state: .working, age: 10)
         ])
         let status = PhoneAgentPresentation(agents, preferences: .init(), at: now)
-        XCTAssertEqual(status.sections.compactMap(\.status), [.needsYou, .blocked, .working, .done])
+        XCTAssertEqual(status.sections.compactMap(\.status), [.needsYou, .working, .done])
+        XCTAssertEqual(status.sections.first?.rows.map(PhoneAgentStatus.init), [.needsYou, .blocked])
         XCTAssertEqual(status.rows.map(\.session.id), ["needs", "blocked", "newer", "older", "done"])
 
         let recent = PhoneAgentPresentation(agents, preferences: .init(sort: .recent), at: now)

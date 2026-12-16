@@ -1,6 +1,7 @@
 import AppKit
 import FleetBridgeCore
 import SwiftUI
+import SystemConfiguration
 
 @main struct CommandoreMacApp: App {
     @NSApplicationDelegateAdaptor(CommandoreDesktopDelegate.self) private var appDelegate
@@ -101,6 +102,7 @@ private struct DesktopMenu: View {
 }
 
 private struct DesktopSettingsView: View {
+    private static let localName = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "This Mac"
     @ObservedObject var store: DesktopFleetStore
     @AppStorage("openSessionsIn") private var preference = DesktopOpenPreference.native
     @AppStorage("rexClientLabel") private var clientLabel = ""
@@ -115,7 +117,7 @@ private struct DesktopSettingsView: View {
                 }
                 if preference == .rex {
                     TextField("Rex client label", text: $clientLabel,
-                              prompt: Text(Host.current().localizedName ?? "This Mac"))
+                              prompt: Text(Self.localName))
                     Text("Enable Remote Control in Rex on this Mac. For a published fleet, connect Rex to the session’s machine first. When the pane is unavailable, Commandore opens the provider app.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
