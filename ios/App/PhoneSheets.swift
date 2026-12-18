@@ -82,7 +82,7 @@ struct PhoneSessionDetail:View {
                     PhoneAgentRowView(row: row, compact: false, inWidget: false, offline: store.snapshot.state == .offline, at: Date())
                     Label(PhoneAgentStatus(row).title, systemImage: PhoneAgentStatus(row).symbol)
                         .foregroundStyle(PhoneAgentStatus(row).color)
-                    Text(row.session.providerTitle).font(.subheadline.weight(.semibold)).foregroundStyle(PhonePalette.secondary)
+                    Text(PhoneProviderMark.title(for: row.session.provider)).font(.subheadline.weight(.semibold)).foregroundStyle(PhonePalette.secondary)
                     if let date=row.sourceObservedAt {Text("As of \(date.formatted(date:.abbreviated,time:.shortened))").font(.caption).foregroundStyle(PhonePalette.secondary)}
                     if row.session.openURLs?.iOS?.url != nil || (store.openPreference == .rex && store.rexLinkAvailable) {
                         Button("Open session") {store.openSelectedSession()}.buttonStyle(.borderedProminent)

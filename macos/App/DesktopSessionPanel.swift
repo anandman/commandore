@@ -15,7 +15,7 @@ struct DesktopSessionPanel: View {
             let latest = ((agents?.rows ?? []) + (agents?.earlierRows ?? [])).first { $0.id == row.id }
             VStack(alignment: .leading, spacing: 12) {
                 Text(row.session.title).font(.title2.bold())
-                Text(row.hostName + " · " + AgentProvider.title(for: row.session.provider))
+                Text(row.hostName + " · " + PhoneProviderMark.title(for: row.session.provider))
                     .foregroundStyle(.secondary)
 
                 if kind == .background {

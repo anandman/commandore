@@ -4,12 +4,12 @@ import FleetBridgeCore
 
 final class PhoneWidgetTests:XCTestCase {
     func testProviderArtworkResolvesInTheOwningResourceBundle() {
-        for provider in ["codex", "claude", "antigravity", "opencode"] {
+        for provider in ["codex", "claude", "antigravity", "opencode", "pi"] {
             XCTAssertNotNil(PhoneProviderArtwork.image(for: provider), provider)
         }
     }
     func testProviderArtworkFitsWidgetKitRasterBudgetWithoutChangingAspectRatio()throws {
-        for name in ["PhoneCodex","PhoneClaude","PhoneAntigravity","PhoneOpenCode"] {
+        for name in ["PhoneCodex","PhoneClaude","PhoneAntigravity","PhoneOpenCode","PhonePi"] {
             let source=try XCTUnwrap(UIImage(named:name,in:Bundle(for:Self.self),compatibleWith:nil))
             let image=try XCTUnwrap(PhoneProviderArtwork.thumbnail(source))
             let raster=try XCTUnwrap(image.cgImage)

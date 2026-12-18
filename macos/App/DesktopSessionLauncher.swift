@@ -12,7 +12,7 @@ enum DesktopRexSource: Equatable, Sendable {
     static func resolve(_ row: PublishedAgentRow, in snapshot: FleetBridgeSnapshot?, paired: Bool = false) -> Self? {
         let session = row.session
         guard row.connected, !session.isHelper, session.parentId == nil,
-              ["claude", "codex", "antigravity"].contains(session.provider),
+              ["claude", "codex", "antigravity", "pi"].contains(session.provider),
               UUID(uuidString: session.id) != nil else { return nil }
 
         if paired { return UUID(uuidString: row.hostID).map(Self.paired) }
