@@ -53,12 +53,14 @@ enum PhoneProviderArtwork {
     private static let codex=UIImage(named:"PhoneCodex",in:bundle,compatibleWith:nil).flatMap(thumbnail)
     private static let claude=UIImage(named:"PhoneClaude",in:bundle,compatibleWith:nil).flatMap(thumbnail)
     private static let antigravity=UIImage(named:"PhoneAntigravity",in:bundle,compatibleWith:nil).flatMap(thumbnail)
+    private static let pi=UIImage(named:"PhonePi",in:bundle,compatibleWith:nil).flatMap(thumbnail)
     private static let opencode=UIImage(named:"PhoneOpenCode",in:bundle,compatibleWith:UITraitCollection(userInterfaceStyle:.light)).flatMap(thumbnail)
     private static let opencodeDark=UIImage(named:"PhoneOpenCode",in:bundle,compatibleWith:UITraitCollection(userInterfaceStyle:.dark)).flatMap(thumbnail)
     static func thumbnail(_ image:UIImage)->UIImage? {
         image.preparingThumbnail(of:CGSize(width:66,height:66))
     }
     static func image(for provider:String,dark:Bool=false)->UIImage? {
+        if provider == "pi" { return pi }
         switch AgentProvider(rawValue:provider) {
         case .codex:return codex
         case .claude:return claude
@@ -72,13 +74,18 @@ enum PhoneProviderArtwork {
 
 struct PhoneProviderMark:View {
     let provider:String
+    static func title(for provider: String) -> String {
+        provider == "pi" ? "Pi" : AgentProvider.title(for: provider)
+    }
     #if !os(macOS)
     @Environment(\.colorScheme) private var colorScheme
     #endif
     var body:some View {
         Group {
             #if os(macOS)
-            if let art = AgentProvider(rawValue: provider) {
+            if provider == "pi" {
+                Image("PhonePi", bundle: Bundle(for: PhoneProviderResourceBundle.self)).resizable().scaledToFit()
+            } else if let art = AgentProvider(rawValue: provider) {
                 Image("Phone" + (art == .opencode ? "OpenCode" : art.rawValue.capitalized), bundle: Bundle(for: PhoneProviderResourceBundle.self))
                     .resizable().scaledToFit()
             } else {
@@ -91,7 +98,7 @@ struct PhoneProviderMark:View {
                 Image(systemName:AgentProvider(rawValue:provider)?.symbol ?? "terminal").resizable().scaledToFit()
             }
             #endif
-        }.accessibilityLabel(AgentProvider.title(for:provider))
+        }.accessibilityLabel(Self.title(for: provider))
     }
 }
 struct PhoneRainbowMark:View {

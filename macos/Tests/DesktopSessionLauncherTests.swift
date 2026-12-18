@@ -97,6 +97,12 @@ final class DesktopSessionLauncherTests: XCTestCase {
         XCTAssertNil(DesktopRexSource.resolve(offline, in: inventory(offline)))
     }
 
+    func testPiRexTargetUsesThePublishedCollector() {
+        let row = fixture(provider: "pi")
+        XCTAssertEqual(DesktopRexSource.resolve(row, in: inventory(row)), .local)
+        XCTAssertNil(row.session.openURLs?.macOS)
+    }
+
     func testRexUsesTheMatchingConfiguredRemoteHost() {
         let row = fixture()
         let snapshot = inventory(row)
@@ -113,8 +119,8 @@ final class DesktopSessionLauncherTests: XCTestCase {
     }
 
     private func fixture(primary: String? = nil, fallback: String? = nil, helper: Bool = false,
-                         connected: Bool = true, hostID: String = "fixture") -> PublishedAgentRow {
-        let session = AgentSession(id: "00000000-0000-4000-8000-000000000001", provider: "codex",
+                         connected: Bool = true, hostID: String = "fixture", provider: String = "codex") -> PublishedAgentRow {
+        let session = AgentSession(id: "00000000-0000-4000-8000-000000000001", provider: provider,
                                    title: "Fixture", project: "Example", state: .working, updatedAt: Date(),
                                    isHelper: helper, openURLs: .init(macOS: primary.map {
             SessionOpenTarget(primary: $0, fallback: fallback)

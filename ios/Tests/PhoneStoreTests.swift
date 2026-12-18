@@ -96,6 +96,21 @@ final class PhoneStoreTests:XCTestCase {
         }
     }
 
+    @MainActor func testPiOpensItsRexTabWithoutANativeAppLink() async throws {
+        let tab = RexTabLink(windowID: "window:12345678-1234-4234-8234-123456789001")
+        let fixture = try linkedFixture(provider: "pi", url: nil, rexLink: tab)
+        defer { try? FileManager.default.removeItem(at: fixture.repository.cache.directory) }
+        let opened = expectation(description: "Pi Rex tab opened")
+        let store = PhoneStore(repository: fixture.repository, launch: { url, finish in
+            XCTAssertEqual(url, tab.url)
+            finish(true)
+            opened.fulfill()
+        }, openPreference: .rex)
+        store.open(fixture.row)
+        await fulfillment(of: [opened], timeout: 2)
+        XCTAssertNil(store.selectedSession)
+    }
+
     @MainActor func testUnavailableRexHandlerKeepsNativeRowsAndAlertDetails() throws {
         let tab = RexTabLink(windowID: "window:12345678-1234-4234-8234-123456789001")
         let fixture = try linkedFixture(provider: "codex", url: "codex://threads/fixture", rexLink: tab)
@@ -309,11 +324,11 @@ final class PhoneStoreTests:XCTestCase {
         store.settingsDismissed()
         XCTAssertEqual(store.earlierSelection,route)
     }
-    private func linkedFixture(provider:String,url:String,authorized:Bool=true,rexLink:RexTabLink?=nil)throws->(repository:PhoneRepository,route:PhoneRoute,row:PublishedAgentRow) {
+    private func linkedFixture(provider:String,url:String?,authorized:Bool=true,rexLink:RexTabLink?=nil)throws->(repository:PhoneRepository,route:PhoneRoute,row:PublishedAgentRow) {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let credentials=StoreTestCredentials();credentials.value=try pairing()
         let session=AgentSession(id:"fixture",provider:provider,title:"Fixture",project:"Project",state:.working,updatedAt:Date(),
-                                 openURLs:SessionOpenURLs(iOS:SessionOpenTarget(primary:url,fallback:"https://chatgpt.com/app")))
+                                 openURLs:url.map { SessionOpenURLs(iOS:SessionOpenTarget(primary:$0,fallback:"https://chatgpt.com/app")) })
         let agents=PublishedAgents.make(rows:[SessionRow(hostID:"host",hostName:"Host",session:session)],sourceObservations:["host":Date()],interval:.untilReviewed,showFinished:false,at:Date())
         let widget=PublishedWidget(id:UUID(),name:"Agents",agents:agents)
         let feed=PublishedWidgetFeed(publisherID:UUID(),publisherName:"Publisher",publishedAt:Date(),widgets:[widget])
