@@ -6,13 +6,13 @@ options:
 packages:
   FleetBridge:
     url: https://github.com/anandman/fleetbridge.git
-    revision: d30e035be8393df43685c482fbe93055f0437fdd
+    revision: db44cb1b947f370cb44b0c13263fb3ef4fc41b1d
 settings:
   base:
     SWIFT_VERSION: '5.0'
     GENERATE_INFOPLIST_FILE: YES
-    MARKETING_VERSION: '1.0.4'
-    CURRENT_PROJECT_VERSION: '5'
+    MARKETING_VERSION: '1.0.5'
+    CURRENT_PROJECT_VERSION: '6'
 targets:
   CommandoreMac:
     type: application
